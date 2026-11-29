@@ -93,6 +93,7 @@ html {
 body {
   margin: 0;
   min-height: var(--tg-viewport-stable-height, 100vh);
+  touch-action: none;
   background: var(--tb-bg);
   color: var(--tb-ink);
   font: 400 16px/1.4 var(--tb-font);
@@ -105,10 +106,9 @@ button { font: inherit; color: inherit; }
 .tb {
   --tb-w: 100vw;
   --tb-h: var(--tg-viewport-stable-height, 100vh);
-  --tb-chrome: calc(160px + env(safe-area-inset-bottom, 0px));
+  --tb-chrome: calc(156px + env(safe-area-inset-bottom, 0px));
   --tb-cell: max(12px, min(calc((var(--tb-h) - var(--tb-chrome)) / 20), calc((var(--tb-w) - 118px) / 10)));
   --tb-side: clamp(64px, calc(var(--tb-w) - 54px - var(--tb-cell) * 10), 96px);
-  --tb-spare: clamp(0px, calc(var(--tb-h) - var(--tb-chrome) - var(--tb-cell) * 20), 10px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -240,14 +240,6 @@ button { font: inherit; color: inherit; }
   background: var(--tb-lane-a);
   touch-action: none;
 }
-.tb-board::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--tb-board-line);
-  pointer-events: none;
-}
 .tb-canvas {
   display: block;
   width: 100%;
@@ -349,36 +341,6 @@ button { font: inherit; color: inherit; }
 .tb-pause:active {
   transform: scale(.92);
 }
-
-.tb-pad {
-  display: flex;
-  gap: 12px;
-  padding-top: 10px;
-}
-.tb-pad-g {
-  display: flex;
-  flex: 1;
-  gap: 6px;
-}
-.tb-key {
-  display: grid;
-  place-items: center;
-  flex: 1;
-  min-width: 0;
-  height: calc(60px + var(--tb-spare));
-  padding: 0;
-  border: 0;
-  border-radius: 18px;
-  background: var(--tb-btn);
-  box-shadow: inset 0 0 0 1px var(--tb-btn-line);
-  color: var(--tb-ink);
-  cursor: pointer;
-  touch-action: none;
-  transition: transform .18s var(--tb-out), background-color .2s var(--tb-out);
-  -webkit-user-select: none;
-  user-select: none;
-}
-.tb-key svg,
 .tb-pause svg {
   display: block;
   fill: none;
@@ -386,45 +348,27 @@ button { font: inherit; color: inherit; }
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
-  pointer-events: none;
-}
-.tb-key svg {
-  width: 26px;
-  height: 26px;
-}
-.tb-pause svg {
   width: 16px;
   height: 16px;
+  pointer-events: none;
 }
-.tb-key.is-down {
-  transform: scale(.94);
-  background: var(--tb-btn-press);
-}
-.tb-key:focus-visible,
 .tb-pause:focus-visible,
 .tb-btn:focus-visible {
   outline: 2px solid var(--tb-focus);
   outline-offset: 2px;
 }
-.tb-key-main {
-  flex: 1.25;
-  background: var(--tb-on);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 12px 24px -12px var(--tb-on-glow);
-  color: var(--tb-on-ink);
-}
-.tb-key-main.is-down {
-  background: var(--tb-on);
-}
-.tb-key-main svg {
-  width: 30px;
-  height: 30px;
-}
-
 .tb-hint {
   margin: 12px 4px 0;
   color: var(--tb-mute);
   font-size: 14px;
   line-height: 1.45;
+}
+.tb.is-touch .tb-hint {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.tb.is-touch .tb-hold {
+  cursor: pointer;
 }
 
 .tb-chip {
@@ -461,30 +405,27 @@ button { font: inherit; color: inherit; }
   background: var(--tb-on);
   box-shadow: 0 6px 14px -6px var(--tb-on-glow);
 }
-.tb-chip-ico::before,
-.tb-chip-ico::after {
+.tb-chip-ico::before {
   content: "";
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 8px;
-  height: 8px;
-  margin: -4px 0 0 -4px;
-  border-radius: 50%;
-  background: #ffffff;
-}
-.tb-chip-ico::after {
-  background: transparent;
-  box-shadow: 0 0 0 2px #ffffff;
-  animation: tb-tap 1.4s var(--tb-out) infinite;
+  width: 7px;
+  height: 7px;
+  margin: -4px 0 0 -6px;
+  border-top: 2.5px solid #ffffff;
+  border-right: 2.5px solid #ffffff;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  animation: tb-nudge 1.4s var(--tb-out) infinite;
 }
 @keyframes tb-chip-in {
   from { opacity: 0; transform: translate(-50%, 10px) scale(.94); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
-@keyframes tb-tap {
-  0% { opacity: .9; transform: scale(.6); }
-  70%, 100% { opacity: 0; transform: scale(2.3); }
+@keyframes tb-nudge {
+  0%, 100% { transform: translateX(0) rotate(45deg); }
+  45% { transform: translateX(4px) rotate(45deg); }
 }
 
 .tb-level {
@@ -650,13 +591,12 @@ button { font: inherit; color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tb-key,
   .tb-btn,
   .tb-pause,
   .tb-box,
   .tb-meter-fill,
   .tb-chip,
-  .tb-chip-ico::after,
+  .tb-chip-ico::before,
   .tb-card,
   .tb-over,
   .tb-stat-main.is-pop,

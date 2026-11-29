@@ -1,9 +1,11 @@
 // Browser check for «Фруктопад» in the Mini App (/tg-app?tgWebAppStartParam=blocks):
-// real keys, clicks and taps drive the game; the page's data-* hooks
+// real keys, clicks and touch gestures drive the game; the page's data-* hooks
 // (data-phase, data-piece, data-pos, data-next, data-hold) and ?seed= / ?seq=
-// / ?speed= make the runs repeatable.
+// / ?speed= make the runs repeatable. Touch gestures (swipes, taps, double
+// taps) go through CDP Input.dispatchTouchEvent, so the page receives real
+// pointer events with pointerType "touch".
 //
-//   node tools/check-tg-blocks-ui.mjs [keys,pad,over,four,calm,shots] [http://127.0.0.1:9481] [out-dir]
+//   node tools/check-tg-blocks-ui.mjs [keys,soft,touch,over,four,calm,shots] [http://127.0.0.1:9481] [out-dir] [shot-prefix]
 //
 // Needs a PHP server over public_html and Playwright next to this script
 // (tools/node_modules, Chrome through channel: 'chrome'). telegram-web-app.js
@@ -16,9 +18,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const want = new Set((process.argv[2] || 'keys,pad,over,shots').split(','));
+const want = new Set((process.argv[2] || 'keys,soft,touch,over,shots').split(','));
 const BASE = (process.argv[3] || 'http://127.0.0.1:9481') + '/tg-app.php?tgWebAppStartParam=blocks';
 const OUT = path.resolve(process.argv[4] || path.join(HERE, 'scratch_tg_blocks_shots'));
+const PFX = process.argv[5] || 'tbg';
 fs.mkdirSync(OUT, { recursive: true });
 const b = await chromium.launch({ channel: 'chrome' });
 let fails = 0;
@@ -47,6 +50,48 @@ async function waitPiece(p) {
 }
 async function tapKey(p, key, n = 1) {
   for (let i = 0; i < n; i++) { await p.keyboard.press(key); await p.waitForTimeout(40); }
+}
+const pos = async p => (await attr(p, 'data-pos')).split(',').map(Number);
+async function touchKit(p) {
+  const cdp = await p.context().newCDPSession(p);
+  const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const board = await p.locator('.tb-board').boundingBox();
+  const cell = board.width / 10;
+  const cx = board.x + board.width / 2;
+  const cy = board.y + board.height * 0.45;
+  const down = (x, y) => send('touchStart', [{ x, y, id: 1 }]);
+  const moveTo = (x, y) => send('touchMove', [{ x, y, id: 1 }]);
+  const up = () => send('touchEnd', []);
+  async function swipe(dx, dy, opts = {}) {
+    const x0 = opts.x ?? cx;
+    const y0 = opts.y ?? cy;
+    const steps = Math.max(6, Math.ceil(Math.hypot(dx, dy) / 8));
+    await down(x0, y0);
+    for (let i = 1; i <= steps; i++) {
+      await moveTo(x0 + dx * i / steps, y0 + dy * i / steps);
+      await p.waitForTimeout(12);
+    }
+    if (opts.keep) { return; }
+    await up();
+    await p.waitForTimeout(40);
+  }
+  async function tap(x = cx, y = cy) {
+    await down(x, y);
+    await p.waitForTimeout(40);
+    await up();
+  }
+  async function doubleTap() {
+    await tap();
+    await p.waitForTimeout(110);
+    await tap();
+    await p.waitForTimeout(80);
+  }
+  async function tapHold() {
+    const h = await p.locator('.tb-hold').boundingBox();
+    await tap(h.x + h.width / 2, h.y + h.height / 2);
+    await p.waitForTimeout(60);
+  }
+  return { cell, swipe, tap, doubleTap, tapHold, up };
 }
 
 if (want.has('keys')) {
@@ -134,7 +179,7 @@ if (want.has('keys')) {
   check('pause by panel button click', await phase(p) === 'paused');
   await p.locator('.tb-pause').click();
   check('resume by panel button click', await phase(p) === 'live');
-  await p.screenshot({ path: `${OUT}/tbg-desktop-keys.png` });
+  await p.screenshot({ path: `${OUT}/${PFX}-desktop-keys.png` });
   check('no console errors (keys)', errs.length === 0, errs);
   await ctx.close();
 }
@@ -153,7 +198,7 @@ if (want.has('over')) {
   const stored = await p.evaluate(() => window.localStorage.getItem('tb-best'));
   check('record saved to localStorage tb-best', stored === score, { stored, score });
   await p.waitForTimeout(300);
-  await p.screenshot({ path: `${OUT}/tbg-over-record-desktop.png` });
+  await p.screenshot({ path: `${OUT}/${PFX}-over-record-desktop.png` });
   await p.locator('.tb-over .tb-btn').click();
   check('"Ещё раз" restarts live', await phase(p) === 'live' && await txt(p, '.tb-stat-main') === '0');
   check('record shown in header after restart', await txt(p, '.tb-stat:nth-child(2) .tb-stat-v') === score);
@@ -168,58 +213,108 @@ if (want.has('over')) {
   await ctx.close();
 }
 
-if (want.has('pad')) {
-  const { ctx, p, errs } = await open({ viewport: { width: 390, height: 720 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '&seed=21&speed=0.2');
-  check('pad visible on touch', await p.locator('.tb-pad').isVisible());
-  check('ready chip text', (await txt(p, '.tb-chip')).includes('Нажми любую кнопку'));
-  const key = n => p.locator(`.tb-key[data-act="${n}"]`);
-  await key('rotate').tap();
-  check('tap any pad key starts', await phase(p) === 'live');
-  check('starting tap does not rotate', (await attr(p, 'data-pos')).endsWith(',0'), await attr(p, 'data-pos'));
-  await key('rotate').tap();
-  check('tap rotate', (await attr(p, 'data-pos')).endsWith(',1'), await attr(p, 'data-pos'));
-  await key('left').tap();
-  check('tap left moves 1', (await attr(p, 'data-pos')).startsWith('2,'), await attr(p, 'data-pos'));
-  const box = await key('right').boundingBox();
-  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await p.mouse.down();
-  await p.waitForTimeout(450);
-  await p.mouse.up();
-  const x = parseInt((await attr(p, 'data-pos')).split(',')[0], 10);
-  check('hold right key repeats (I vertical at right wall x=7)', x === 7, await attr(p, 'data-pos'));
-  await key('drop').tap();
+if (want.has('soft')) {
+  const { ctx, p, errs } = await open({ viewport: { width: 1280, height: 800 } }, '&seed=21&speed=0.2');
+  check('desktop context uses keyboard mode', (await p.locator('#tb').getAttribute('class')).includes('is-keys'));
+  await p.waitForTimeout(2500);
+  await tapKey(p, 'Enter');
+  const [, y0] = await pos(p);
+  await p.keyboard.down('ArrowDown');
   await p.waitForTimeout(80);
-  check('tap drop locks, next J', await attr(p, 'data-piece') === 'J');
-  await key('hold').tap();
-  check('tap hold', await attr(p, 'data-hold') === 'J' && await attr(p, 'data-piece') === 'L');
-  const vp = await p.evaluate(() => ({ sh: document.documentElement.scrollHeight, ih: window.innerHeight, sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
-  check('390x720: no scroll', vp.sh <= vp.ih && vp.sw <= vp.iw, vp);
-  check('no console errors (pad)', errs.length === 0, errs);
+  const [, ya] = await pos(p);
+  check('soft drop starts gently (no jump in first 80 ms)', ya - y0 <= 1, { y0, ya });
+  await p.waitForTimeout(270);
+  const [, y1] = await pos(p);
+  const t1 = Date.now();
+  await p.waitForTimeout(1000);
+  const [, y2] = await pos(p);
+  const t2 = Date.now();
+  await p.keyboard.up('ArrowDown');
+  const ms = (t2 - t1) / Math.max(1, y2 - y1);
+  check('PC soft drop after ramp is about 100 ms per cell', ms >= 85 && ms <= 125, { y1, y2, ms: Math.round(ms) });
+  await p.waitForTimeout(80);
+  const [, y3] = await pos(p);
+  await p.waitForTimeout(600);
+  const [, y4] = await pos(p);
+  check('releasing the key returns to normal speed', y4 - y3 <= 1, { y3, y4 });
+  check('no console errors (soft)', errs.length === 0, errs);
+  await ctx.close();
+}
+
+if (want.has('touch')) {
+  const { ctx, p, errs } = await open({ viewport: { width: 390, height: 720 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '&seed=21&speed=0.2');
+  check('no button pad on touch', await p.locator('.tb-pad, .tb-key').count() === 0);
+  check('gesture hint under the board', (await txt(p, '.tb-hint')).includes('два тапа'));
+  check('ready chip text', (await txt(p, '.tb-chip')).includes('Свайпни'));
+  const t = await touchKit(p);
+  const p0 = await attr(p, 'data-pos');
+  await t.swipe(t.cell * 3, 0);
+  check('swipe starts the game', await phase(p) === 'live');
+  check('starting swipe does not move the piece', await attr(p, 'data-pos') === p0, { p0, now: await attr(p, 'data-pos') });
+  await t.swipe(t.cell, 0);
+  check('swipe right 1 cell -> x+1', (await pos(p))[0] === 4, await attr(p, 'data-pos'));
+  await t.swipe(-t.cell, 0);
+  check('swipe left 1 cell -> x-1', (await pos(p))[0] === 3, await attr(p, 'data-pos'));
+  await t.swipe(-t.cell * 3, 0);
+  check('swipe left 3 cells -> x-3', (await pos(p))[0] === 0, await attr(p, 'data-pos'));
+  await t.swipe(t.cell * 3, 0);
+  check('swipe right 3 cells -> x+3', (await pos(p))[0] === 3, await attr(p, 'data-pos'));
+  await t.swipe(0, -t.cell * 5);
+  check('long swipe up rotates exactly once', (await pos(p))[2] === 1, await attr(p, 'data-pos'));
+  await p.waitForTimeout(400);
+  const before = await attr(p, 'data-pos');
+  await t.tap();
+  await p.waitForTimeout(450);
+  check('single tap does nothing', await attr(p, 'data-piece') === 'I' && await attr(p, 'data-pos') === before, await attr(p, 'data-pos'));
+  const s0 = parseInt(await txt(p, '.tb-stat-main'), 10);
+  await t.doubleTap();
+  await p.waitForTimeout(60);
+  const s1 = parseInt(await txt(p, '.tb-stat-main'), 10);
+  check('double tap hard-drops (next J, +2 per cell)', await attr(p, 'data-piece') === 'J' && s1 > s0, { s0, s1 });
+  await p.waitForTimeout(400);
+  await t.tapHold();
+  check('tap on «Запас» holds the piece', await attr(p, 'data-hold') === 'J' && await attr(p, 'data-piece') === 'L');
+  await p.waitForTimeout(400);
+  const [, y0] = await pos(p);
+  await t.swipe(0, 40, { keep: true });
+  await p.waitForTimeout(900);
+  const [, y1] = await pos(p);
+  await t.up();
+  await p.waitForTimeout(60);
+  const [, y2] = await pos(p);
+  await p.waitForTimeout(900);
+  const [, y3] = await pos(p);
+  check('holding after swipe down speeds the fall', y1 - y0 >= 5, { y0, y1 });
+  check('lifting the finger returns to normal speed', y3 - y2 <= 1, { y2, y3 });
+  const vp = await p.evaluate(() => ({ scale: window.visualViewport ? window.visualViewport.scale : 1, sh: document.documentElement.scrollHeight, ih: window.innerHeight, sw: document.documentElement.scrollWidth, iw: window.innerWidth, sy: window.scrollY }));
+  check('390x720: no scroll and no zoom after gestures', vp.scale === 1 && vp.sh <= vp.ih && vp.sw <= vp.iw && vp.sy === 0, vp);
+  check('no console errors (touch)', errs.length === 0, errs);
   await ctx.close();
 }
 
 async function playShot(scheme, w, h, name, extra) {
   const { ctx, p, errs } = await open({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, `&seed=21&scheme=${scheme}` + (extra || ''));
-  const key = n => p.locator(`.tb-key[data-act="${n}"]`);
-  await key('drop').tap();
-  const seqs = [
-    [['drop']],
-    [['left', 3], ['drop']],
-    [['right', 4], ['drop']],
-    [['rotate'], ['left', 4], ['drop']],
-    [['right', 3], ['drop']],
-    [['hold']],
-    [['rotate'], ['rotate'], ['right', 1], ['drop']],
-    [['left', 2], ['drop']]
+  const t = await touchKit(p);
+  const c = t.cell;
+  await t.swipe(c, 0);
+  const steps = [
+    async () => { await t.doubleTap(); },
+    async () => { await t.swipe(-3 * c, 0); await t.doubleTap(); },
+    async () => { await t.swipe(4 * c, 0); await t.doubleTap(); await p.waitForTimeout(600); },
+    async () => { await t.swipe(0, -3 * c); await t.swipe(-4 * c, 0); await t.doubleTap(); },
+    async () => { await t.swipe(3 * c, 0); await t.doubleTap(); },
+    async () => { await t.tapHold(); },
+    async () => { await t.swipe(0, -3 * c); await t.swipe(0, -3 * c); await t.swipe(c, 0); await t.doubleTap(); },
+    async () => { await t.swipe(-2 * c, 0); await t.doubleTap(); }
   ];
-  for (const s of seqs) {
-    for (const [a, n] of s) { for (let i = 0; i < (n || 1); i++) { await key(a).tap(); await p.waitForTimeout(30); } }
-    await p.waitForTimeout(650);
+  for (const step of steps) {
+    await step();
+    await p.waitForTimeout(380);
   }
-  await p.waitForTimeout(1300);
-  const vp = await p.evaluate(() => ({ sh: document.documentElement.scrollHeight, ih: window.innerHeight, sw: document.documentElement.scrollWidth, iw: window.innerWidth, board: [document.querySelector('.tb-board').clientWidth, document.querySelector('.tb-board').clientHeight], pad: Math.round(document.querySelector('.tb-pad').getBoundingClientRect().bottom), frame: Math.round(document.querySelector('.tb-frame').getBoundingClientRect().bottom) }));
-  check(`${name}: no scroll`, vp.sh <= vp.ih && vp.sw <= vp.iw, vp);
-  await p.screenshot({ path: `${OUT}/tbg-${name}.png` });
+  await p.waitForTimeout(1500);
+  const vp = await p.evaluate(() => ({ scale: window.visualViewport ? window.visualViewport.scale : 1, sh: document.documentElement.scrollHeight, ih: window.innerHeight, sw: document.documentElement.scrollWidth, iw: window.innerWidth, board: [document.querySelector('.tb-board').clientWidth, document.querySelector('.tb-board').clientHeight], frame: Math.round(document.querySelector('.tb-frame').getBoundingClientRect().bottom), hint: Math.round(document.querySelector('.tb-hint').getBoundingClientRect().bottom) }));
+  check(`${name}: no scroll, no zoom`, vp.scale === 1 && vp.sh <= vp.ih && vp.sw <= vp.iw, vp);
+  await p.screenshot({ path: `${OUT}/${PFX}-${name}.png` });
   check(`no console errors (${name})`, errs.length === 0, errs);
   await ctx.close();
 }
@@ -233,14 +328,15 @@ if (want.has('shots')) {
   await p.evaluate(() => window.localStorage.setItem('tb-best', '999999'));
   await p.reload({ waitUntil: 'load' });
   await p.waitForTimeout(400);
-  const drop = p.locator('.tb-key[data-act="drop"]');
-  await drop.tap();
+  const t = await touchKit(p);
+  await t.tap();
+  await p.waitForTimeout(400);
   let guard = 0;
-  while (await phase(p) === 'live' && guard++ < 60) { await drop.tap(); await p.waitForTimeout(30); }
+  while (await phase(p) === 'live' && guard++ < 60) { await t.doubleTap(); await p.waitForTimeout(30); }
   await p.locator('.tb-over .tb-btn').waitFor({ state: 'visible', timeout: 4000 });
   await p.waitForTimeout(500);
   check('over card (not record) title', await txt(p, '.tb-card-title') === 'Игра окончена');
-  await p.screenshot({ path: `${OUT}/tbg-over-390-dark.png` });
+  await p.screenshot({ path: `${OUT}/${PFX}-over-390-dark.png` });
   check('no console errors (over shot)', errs.length === 0, errs);
   await ctx.close();
 }
@@ -266,7 +362,7 @@ async function fourCycle(p, shotName) {
 if (want.has('four')) {
   const { ctx, p, errs } = await open({ viewport: { width: 390, height: 720 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '&seq=OOOOOOOOII&speed=0.2');
   await tapKey(p, 'Enter');
-  await fourCycle(p, 'tbg-fresh-390-dark');
+  await fourCycle(p, `${PFX}-fresh-390-dark`);
   const l1 = await txt(p, '.tb-side .tb-num .tb-stat-v');
   const sc = parseInt(await txt(p, '.tb-stat-main'), 10);
   check('4 lines at once', l1 === '4', l1);
@@ -278,7 +374,7 @@ if (want.has('four')) {
   await tapKey(p, 'ArrowUp'); await tapKey(p, 'ArrowRight', 3); await tapKey(p, 'Space'); await p.waitForTimeout(40);
   await tapKey(p, 'ArrowUp'); await tapKey(p, 'ArrowRight', 4); await tapKey(p, 'Space');
   await p.waitForTimeout(520);
-  await p.screenshot({ path: `${OUT}/tbg-levelup-390-dark.png` });
+  await p.screenshot({ path: `${OUT}/${PFX}-levelup-390-dark.png` });
   await waitPiece(p);
   const lv = await p.locator('.tb-side .tb-num').nth(1).locator('.tb-stat-v').textContent();
   check('12 lines -> level 2', lv === '2' && await txt(p, '.tb-side .tb-num .tb-stat-v') === '12', lv);
@@ -289,7 +385,7 @@ if (want.has('four')) {
 if (want.has('calm')) {
   const { ctx, p, errs } = await open({ viewport: { width: 390, height: 720 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, '&seq=OOOOOOOOII&speed=0.2&scheme=light');
   await tapKey(p, 'Enter');
-  await fourCycle(p, 'tbg-calm-four-390-light');
+  await fourCycle(p, `${PFX}-calm-four-390-light`);
   check('reduced motion: 4 lines still clear', await txt(p, '.tb-side .tb-num .tb-stat-v') === '4');
   check('no console errors (calm)', errs.length === 0, errs);
   await ctx.close();

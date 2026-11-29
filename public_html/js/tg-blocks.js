@@ -15,7 +15,13 @@
   var LOCK_MOVES = 15;
   var DAS = 170;
   var ARR = 50;
-  var SOFT_MS = 45;
+  var SOFT_MS = 100;
+  var SOFT_RAMP = 250;
+  var AXIS_PX = 11;
+  var STEP_LEAD = 0.2;
+  var TAP_MS = 350;
+  var DBL_MS = 300;
+  var DBL_PX = 60;
   var GRAVITY = [700, 630, 570, 515, 465, 420, 380, 340, 310, 280, 250, 225, 205, 185, 165, 150];
   var LINE_PTS = [0, 100, 300, 500, 800];
   var BEST_KEY = "tb-best";
@@ -67,12 +73,6 @@
     KeyC: "hold", ShiftLeft: "hold", ShiftRight: "hold"
   };
   var ICONS = {
-    left: ["M15 5l-7 7 7 7"],
-    right: ["M9 5l7 7-7 7"],
-    down: ["M6 9l6 6 6-6"],
-    drop: ["M6 4.5l6 6 6-6", "M6 10.5l6 6 6-6", "M5 20.5h14"],
-    rotate: ["M20 12.5a8 8 0 1 1-2.6-5.9", "M13.9 6.9l4.2.4-.7-4.2"],
-    hold: ["M4 10.5v7A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5v-7", "M12 3.5v10", "M8 9.5l4 4 4-4"],
     pause: ["M9 6v12", "M15 6v12"]
   };
 
@@ -84,7 +84,8 @@
     next: "Дальше",
     lines: "Линии",
     level: "Уровень",
-    startTouch: "Нажми любую кнопку, чтобы начать",
+    startTouch: "Свайпни, чтобы начать",
+    hintTouch: "Свайп влево/вправо — сдвиг, вверх — поворот, вниз — быстрее, два тапа — сброс, тап по «Запасу» — отложить.",
     startKeys: "Нажми любую клавишу, чтобы начать",
     hintKeys: "Стрелки или WASD — сдвиг и поворот, пробел — сброс, C или Shift — запас, P или Esc — пауза.",
     pause: "Пауза",
@@ -94,13 +95,7 @@
     again: "Ещё раз",
     points: "Очки",
     four: "ФРЕШ!",
-    board: "Игровое поле",
-    left: "Влево",
-    right: "Вправо",
-    down: "Вниз",
-    drop: "Сбросить",
-    rotate: "Повернуть",
-    toHold: "В запас"
+    board: "Игровое поле"
   };
 
   var params = readParams();
@@ -298,7 +293,10 @@
   var record = false;
   var simNow = 0;
   var lastTs = -1;
-  var fallAcc = 0;
+  var fall = 0;
+  var softAt = 0;
+  var gest = null;
+  var lastTap = null;
   var lockStart = -1;
   var lowest = 0;
   var resets = 0;
@@ -376,6 +374,7 @@
       flash: col("--tb-flash", "#ffffff"),
       dust: col("--tb-dust", "#a9bdf0"),
       sweep: col("--tb-sweep", "#61b5e9"),
+      line: (cs.getPropertyValue("--tb-board-line") || "").trim() || "rgba(140,180,255,.08)",
       shadow: col("--tb-shadow", "#000510"),
       shadowA: num("--tb-shadow-a", 0.5)
     };
@@ -533,6 +532,10 @@
     rg.addColorStop(1, rgba(vg, 0.5));
     c.fillStyle = rg;
     c.fillRect(0, 0, W, H);
+    rr(c, 0.5, 0.5, W - 1, H - 1, 12);
+    c.strokeStyle = pal.line;
+    c.lineWidth = 1;
+    c.stroke();
   }
   function drawBoard(c) {
     var key = view.w + "|" + view.h + "|" + view.dpr + "|" + pal.id;
@@ -853,6 +856,11 @@
   function curCells() {
     return ROT[cur.kind][cur.rot];
   }
+  function fallInterval() {
+    var g = gravityMs();
+    if (!softHeld) { return g; }
+    return 1 / lerp(1 / g, 1 / Math.min(g, SOFT_MS), smooth(0, SOFT_RAMP, simNow - softAt));
+  }
   function gravityMs() {
     if (params.speed) { return 1000 / params.speed; }
     return GRAVITY[Math.min(GRAVITY.length - 1, level - 1)];
@@ -873,7 +881,7 @@
     lowest = cur.y;
     resets = 0;
     lockStart = -1;
-    fallAcc = 0;
+    fall = 0;
     paintMinis();
     syncData();
     return true;
@@ -1149,7 +1157,7 @@
     lines = 0;
     level = 1;
     record = false;
-    fallAcc = 0;
+    fall = 0;
     lockStart = -1;
     waitUntil = simNow;
     softHeld = false;
@@ -1175,7 +1183,7 @@
     if (phase !== "ready") { return; }
     phase = "live";
     lastTs = -1;
-    fallAcc = 0;
+    fall = 0;
     sync();
   }
   function restart() {
@@ -1250,8 +1258,8 @@
       return;
     }
     if (name === "down") {
+      if (down && !softHeld) { softAt = simNow; }
       softHeld = !!down;
-      if (down) { fallAcc = Math.max(fallAcc, SOFT_MS); }
       return;
     }
     if (!down) { return; }
@@ -1271,16 +1279,15 @@
     if (simNow < waitUntil) { return; }
     runRepeat();
     if (!cur) { return; }
-    var g = gravityMs();
-    var interval = softHeld ? Math.min(SOFT_MS, g) : g;
-    fallAcc += dt;
-    for (var guard = 0; guard < 40 && fallAcc >= interval; guard++) {
-      fallAcc -= interval;
+    fall += dt / fallInterval();
+    for (var guard = 0; guard < 40 && fall >= 1; guard++) {
+      fall -= 1;
       if (!stepDown(softHeld)) {
-        fallAcc = 0;
+        fall = 0;
         break;
       }
     }
+    if (onGround()) { fall = 0; }
     if (onGround()) {
       if (lockStart < 0) { lockStart = simNow; }
       if (simNow - lockStart >= LOCK_MS) { lockPiece(false); }
@@ -1346,15 +1353,16 @@
       var cells = curCells();
       paintGhost(c, cells, cur.kind, cur.x, landY(grid, cells, cur.x, cur.y), s);
       var tq = touchFx && touchFx.id === cur.id ? squash(simNow - touchFx.at, 0.8) : { sx: 1, sy: 1 };
+      var fy = phase === "ready" || onGround() ? 0 : clamp(fall, 0, 0.999);
       var cb = bounds(absCells(cells, cur.x, cur.y));
       var tx = (cb.x0 + cb.x1 + 1) / 2 * s;
-      var ty = (cb.y1 + 1 - HIDE) * s;
+      var ty = (cb.y1 + 1 + fy - HIDE) * s;
       c.save();
       c.translate(tx, ty);
       c.scale(tq.sx, tq.sy);
       c.translate(-tx, -ty);
       for (var m = 0; m < cells.length; m++) {
-        var ay = cur.y + cells[m][1] - HIDE;
+        var ay = cur.y + cells[m][1] + fy - HIDE;
         if (ay < -1) { continue; }
         stamp(c, (cur.x + cells[m][0]) * s, ay * s, s, KIND_FRUIT[cur.kind], 0, dpr);
       }
@@ -1537,17 +1545,9 @@
     n.appendChild(v);
     return { node: n, v: v };
   }
-  function padKey(name, label, main) {
-    var b = el("button", "tb-key" + (main ? " tb-key-main" : ""));
-    b.type = "button";
-    b.setAttribute("aria-label", label);
-    b.setAttribute("data-act", name);
-    b.appendChild(icon(name === "hold" ? "hold" : name));
-    return b;
-  }
 
   function build() {
-    root.className = "tb" + (keysFirst ? " is-keys" : "");
+    root.className = "tb" + (keysFirst ? " is-keys" : " is-touch");
     var col = el("div", "tb-col");
     var head = el("header", "tb-head");
     var name = el("div", "tb-name");
@@ -1647,37 +1647,90 @@
     play.appendChild(side);
     col.appendChild(play);
 
-    if (keysFirst) {
-      col.appendChild(el("p", "tb-hint", T.hintKeys));
-    } else {
-      var pad = el("div", "tb-pad");
-      var g1 = el("div", "tb-pad-g");
-      g1.appendChild(padKey("left", T.left));
-      g1.appendChild(padKey("down", T.down));
-      g1.appendChild(padKey("right", T.right));
-      var g2 = el("div", "tb-pad-g");
-      g2.appendChild(padKey("hold", T.toHold));
-      g2.appendChild(padKey("rotate", T.rotate, true));
-      g2.appendChild(padKey("drop", T.drop));
-      pad.appendChild(g1);
-      pad.appendChild(g2);
-      col.appendChild(pad);
-    }
+    col.appendChild(el("p", "tb-hint", keysFirst ? T.hintKeys : T.hintTouch));
     root.appendChild(col);
     root.setAttribute("aria-busy", "false");
     ctx = canvas.getContext("2d");
   }
 
   var downKeys = {};
-  var padDown = {};
   function releaseKeys() {
     downKeys = {};
-    var ids = Object.keys(padDown);
-    for (var i = 0; i < ids.length; i++) {
-      var b = padDown[ids[i]];
-      if (b) { b.classList.remove("is-down"); }
+    if (gest && gest.soft) { gest.soft = false; }
+  }
+
+  function gestStart(e) {
+    gest = {
+      id: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      t0: e.timeStamp || window.performance.now(),
+      axis: "",
+      done: 0,
+      soft: false,
+      starter: false,
+      hold: !!(holdBox && holdBox.contains(e.target))
+    };
+    if (phase === "ready") {
+      gest.starter = true;
+      begin();
     }
-    padDown = {};
+  }
+  function gestMove(e) {
+    var g = gest;
+    var dx = e.clientX - g.x0;
+    var dy = e.clientY - g.y0;
+    if (!g.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < AXIS_PX) { return; }
+      g.axis = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+      if (g.starter || phase !== "live") { return; }
+      if (g.axis === "v") {
+        if (dy > 0) {
+          g.soft = true;
+          act("down", true);
+        } else {
+          act("rotate", true);
+        }
+        return;
+      }
+    }
+    if (g.starter || phase !== "live" || g.axis !== "h") { return; }
+    var cell = Math.max(8, view.s);
+    var want = (dx < 0 ? -1 : 1) * Math.floor(Math.abs(dx) / cell + STEP_LEAD);
+    for (var guard = 0; guard < COLS + 2 && g.done !== want; guard++) {
+      var d = want > g.done ? 1 : -1;
+      if (!move(d)) {
+        g.done = want;
+        break;
+      }
+      g.done += d;
+    }
+    if (!g.soft && dy >= cell * 2) {
+      g.soft = true;
+      act("down", true);
+    }
+  }
+  function gestEnd(e) {
+    var g = gest;
+    gest = null;
+    if (g.soft) { act("down", false); }
+    if (g.starter || g.axis || e.type !== "pointerup" || phase !== "live") { return; }
+    var t = e.timeStamp || window.performance.now();
+    if (t - g.t0 > TAP_MS) {
+      lastTap = null;
+      return;
+    }
+    if (g.hold) {
+      lastTap = null;
+      holdPiece();
+      return;
+    }
+    if (lastTap && g.t0 - lastTap.t <= DBL_MS && Math.abs(e.clientX - lastTap.x) <= DBL_PX && Math.abs(e.clientY - lastTap.y) <= DBL_PX) {
+      lastTap = null;
+      hardDrop();
+      return;
+    }
+    lastTap = { t: t, x: e.clientX, y: e.clientY };
   }
 
   function bindInput() {
@@ -1722,39 +1775,29 @@
     });
     root.addEventListener("pointerdown", function (e) {
       lastKeys = false;
-      if (e.isPrimary === false && e.pointerType === "mouse") { return; }
       if (e.button > 0) { return; }
-      var b = e.target && e.target.closest ? e.target.closest(".tb-key") : null;
-      if (b) {
-        e.preventDefault();
-        call(function () { b.setPointerCapture(e.pointerId); });
-        padDown[e.pointerId] = b;
-        b.classList.add("is-down");
-        act(b.getAttribute("data-act"), true);
+      if (e.target && e.target.closest && e.target.closest("button")) { return; }
+      if (e.pointerType === "mouse") {
+        if (phase === "ready") { begin(); }
         return;
       }
-      if (e.target && e.target.closest && e.target.closest("button")) { return; }
-      if (phase === "ready" && board.contains(e.target)) { begin(); }
+      if (gest) { return; }
+      e.preventDefault();
+      call(function () { root.setPointerCapture(e.pointerId); });
+      gestStart(e);
     });
-    function padUp(e) {
-      var b = padDown[e.pointerId];
-      if (!b) { return; }
-      delete padDown[e.pointerId];
-      b.classList.remove("is-down");
-      act(b.getAttribute("data-act"), false);
+    root.addEventListener("pointermove", function (e) {
+      if (gest && e.pointerId === gest.id) { gestMove(e); }
+    });
+    function onUp(e) {
+      if (gest && e.pointerId === gest.id) { gestEnd(e); }
     }
-    root.addEventListener("pointerup", padUp);
-    root.addEventListener("pointercancel", padUp);
-    root.addEventListener("lostpointercapture", padUp, true);
-    root.addEventListener("click", function (e) {
-      var b = e.target && e.target.closest ? e.target.closest(".tb-key") : null;
-      if (!b || e.detail !== 0) { return; }
-      var a = b.getAttribute("data-act");
-      act(a, true);
-      act(a, false);
-    });
+    root.addEventListener("pointerup", onUp);
+    root.addEventListener("pointercancel", onUp);
+    root.addEventListener("lostpointercapture", onUp);
     root.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     root.addEventListener("dblclick", function (e) { e.preventDefault(); });
+    document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) { pause(); }
     });
@@ -1770,9 +1813,10 @@
     }
   }
 
-  function loop(ts) {
+  function loop() {
+    var ts = window.performance && window.performance.now ? window.performance.now() : Date.now();
     if (lastTs < 0) { lastTs = ts; }
-    var dt = Math.min(50, Math.max(0, ts - lastTs)) * SLOW;
+    var dt = Math.min(80, Math.max(0, ts - lastTs)) * SLOW;
     lastTs = ts;
     if (phase === "live" || phase === "over") {
       simNow += dt;
