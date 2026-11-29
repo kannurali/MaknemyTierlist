@@ -289,6 +289,51 @@ function cm_cmd_id(array $ctx, array $cmd): void {
 // «тирлист», «сток», «/stock» … — кнопка, которая открывает раздел сайта в
 // мини-приложении (api/lib/tg_pages.php). Ответ не удаляется: кнопкой
 // пользуются и потом.
+// «фруктопад топ»: общий топ игры из мини-приложения (api/lib/tg_game.php) —
+// все игроки бота, а не только этот чат: мини-приложение не знает, из какого
+// чата его открыли. Под списком — кнопка в игру.
+function cm_cmd_blocks_top(array $ctx, array $cmd): void {
+    $pdo = $ctx['pdo'];
+    if (!tg_game_ready($pdo)) {
+        cm_reply($ctx, cm_t('not_ready2'));
+        return;
+    }
+    $t = tg_game_top($pdo, 'blocks', 0);
+    $lines = cm_tg_game_lines($t['top']);
+    $text = $lines ? cm_t('blocks_top_head') . "\n" . implode("\n", $lines) . "\n" . cm_t('blocks_top_more', ['n' => $t['players']])
+                   : cm_t('blocks_top_empty');
+    $url = tg_page_link((string)$ctx['bot'], 'blocks');
+    cm_reply($ctx, $text, false, ['buttons' => [[['text' => TG_PAGES['blocks'][2], 'url' => $url]]]]);
+}
+
+// «змейка топ»: общий топ змейки — по пять лучших на каждом уровне, у
+// каждого уровня свой рекорд. Кнопки — во все три уровня.
+function cm_cmd_snake_top(array $ctx, array $cmd): void {
+    $pdo = $ctx['pdo'];
+    if (!tg_game_ready($pdo)) {
+        cm_reply($ctx, cm_t('not_ready2'));
+        return;
+    }
+    $parts = [];
+    $buttons = [];
+    foreach (['snake' => 'snake_top_easy', 'snake_medium' => 'snake_top_medium', 'snake_hard' => 'snake_top_hard'] as $game => $head) {
+        $lines = cm_tg_game_lines(tg_game_top($pdo, $game, 0, 5)['top']);
+        if ($lines) { $parts[] = cm_t($head) . "\n" . implode("\n", $lines); }
+        $buttons[] = [['text' => TG_PAGES[$game][2], 'url' => tg_page_link((string)$ctx['bot'], $game)]];
+    }
+    $text = $parts ? cm_t('snake_top_head') . "\n\n" . implode("\n\n", $parts) : cm_t('snake_top_empty');
+    cm_reply($ctx, $text, false, ['buttons' => $buttons]);
+}
+
+// Строки топа игры: «1. Вася — 12 340». Имя — как есть, текстом.
+function cm_tg_game_lines(array $top): array {
+    $lines = [];
+    foreach ($top as $r) {
+        $lines[] = cm_t('game_top_line', ['n' => $r['n'], 'name' => $r['name'], 'score' => number_format($r['score'], 0, '', ' ')]);
+    }
+    return $lines;
+}
+
 function cm_cmd_site(array $ctx, array $cmd): void {
     $key = TG_PAGE_WORDS[$cmd['phrase']] ?? '';
     if ($key === '') { return; }

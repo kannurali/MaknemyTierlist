@@ -441,7 +441,7 @@ test('«змейка» — кнопка игры в мини-приложени�
     assert_eq([[['text' => 'Играть в змейку', 'url' => 'https://t.me/' . CM_BOT . '?startapp=snake']]], $p['reply_markup']['inline_keyboard']);
     rt_run($pdo, cm_gmsg(7, 'змейка это кто'), $log);
     assert_eq(1, count(cm_calls($log, 'sendMessage')), 'в речи молчим');
-    assert_eq(true, strpos(cm_plain(cm_help_text()), 'шахматы · змейка · змейка средний · змейка сложный · фруктопад') !== false, 'в помощи');
+    assert_eq(true, strpos(cm_plain(cm_help_text()), 'шахматы · змейка · змейка средний · змейка сложный · змейка топ · фруктопад · фруктопад топ') !== false, 'в помощи');
     rt_run($pdo, cm_gmsg(7, 'Змейка сложный'), $log);
     rt_run($pdo, cm_gmsg(7, '!змейка средняя'), $log);
     rt_run($pdo, cm_gmsg(7, 'змейка лёгкая'), $log);

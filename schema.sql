@@ -592,3 +592,22 @@ CREATE TABLE IF NOT EXISTS title_picks (
   kind       VARCHAR(16)     NOT NULL,
   updated_at BIGINT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- --------------------------------------------------------------------------
+--  Рекорды игр мини-приложения: общий топ «Фруктопада» и змейки
+--  (api/lib/tg_game.php).
+--  Для боевой базы — docs/migrations/2026-11-29-tg-game-scores.sql.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tg_game_scores (
+  game       VARCHAR(16)     NOT NULL,
+  user_id    BIGINT          NOT NULL,
+  name       VARCHAR(64)     NOT NULL DEFAULT '',
+  best       INT UNSIGNED    NOT NULL DEFAULT 0,
+  line_count INT UNSIGNED    NOT NULL DEFAULT 0,
+  level      SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  games      INT UNSIGNED    NOT NULL DEFAULT 0,
+  best_at    BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (game, user_id),
+  KEY idx_top (game, best)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
