@@ -212,6 +212,8 @@ const CM_COMMANDS = [
     'змейка сложный'     => ['site', 'игры', 0, true, false],
     'змейка сложная'     => ['site', 'игры', 0, true, false],
     'snake hard'         => ['site', 'игры', 0, true, false],
+    'фруктопад'          => ['site', 'игры', 0, true, false],
+    'blocks'             => ['site', 'игры', 0, true, false],
 ];
 
 const CM_PREFIXES = ['!', '.', '/'];
