@@ -3,12 +3,12 @@ require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/lib/giveaway.php';
 require_once __DIR__ . '/lib/tg_game.php';
 
-// Рекорды игр мини-приложения (api/lib/tg_game.php): «Фруктопад» и змейка.
+// Рекорды игр мини-приложения (api/lib/tg_game.php): Блоксы и змейка.
 // POST {"init": "<Telegram.WebApp.initData>", "game": "blocks" | "snake" |
 //       "snake_medium" | "snake_hard", "act": …}
 //   "start" → {"ok": true, "run": "<метка партии>"} — в начале каждой партии;
 //   "end", "run" и итог → {"ok": true, "best": рекорд, "record": побит ли,
-//       "top": …, "me": …, "players": N}. Итог фруктопада — "score",
+//       "top": …, "me": …, "players": N}. Итог Блоксов — "score",
 //       "lines", "level", "pieces"; змейки — "score" (фрукты), "steps".
 //       Неправдоподобный итог — 422 {"error": "result"};
 //   "top" → {"ok": true, "top": [{n, name, score, lines, me}], "me":
