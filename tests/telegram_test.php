@@ -919,10 +919,17 @@ test('разделы сайта: слова, ссылки, пути и меню 
             assert_eq(1, preg_match('~^RewriteRule \^' . preg_quote(ltrim($page[0], '/'), '~') . '(/\?)?\$ /~m', $ht), "$key: адрес {$page[0]} есть на сайте");
         }
         assert_true(preg_match('/^[A-Za-z0-9_-]{1,64}\z/', $key) === 1, "$key: годится для startapp");
-        assert_eq(1, count(array_filter(tg_page_commands(), function ($c) use ($key) { return TG_PAGE_WORDS[$c['command']] === $key; })), "$key: одна команда в меню");
+        $inMenu = in_array(tg_app_level($key), ['', 'easy'], true) ? 1 : 0;
+        assert_eq($inMenu, count(array_filter(tg_page_commands(), function ($c) use ($key) { return TG_PAGE_WORDS[$c['command']] === $key; })), "$key: команд в меню — $inMenu");
     }
     assert_eq('snake', tg_page_from_text('Змейка', 'MaknemyBot'));
     assert_eq('snake', tg_page_from_text('/snake@MaknemyBot', 'MaknemyBot'));
+    assert_eq('snake', tg_page_from_text('змейка лёгкий', 'MaknemyBot'), 'ё как е');
+    assert_eq('snake_medium', tg_page_from_text('Змейка  средний', 'MaknemyBot'));
+    assert_eq('snake_medium', tg_page_from_text('/snake medium', 'MaknemyBot'));
+    assert_eq('snake_hard', tg_page_from_text('!змейка сложная', 'MaknemyBot'));
+    assert_eq(null, tg_page_from_text('змейка очень сложный', 'MaknemyBot'));
+    assert_eq(['easy', 'medium', 'hard', ''], [tg_app_level('snake'), tg_app_level('snake_medium'), tg_app_level('snake_hard'), tg_app_level('stock')]);
     assert_eq('https://maknemy.com/tg-app?tgWebAppStartParam=snake', tg_page_link('', 'snake'), 'без имени бота — игра в браузере');
     $log = [];
     tg_setup_webhook(tg_recorder($log), TG_TOKEN);
@@ -964,9 +971,13 @@ test('мини-приложение: ключ раздела — переход 
     assert_true(strpos($open, '/tg-app?tgWebAppStartParam=') !== false, 'ключ партии только в initData — перезагрузка с ключом');
     $sn = $render(['tgWebAppStartParam' => 'snake']);
     assert_true(strpos($sn, 'js/tg-snake.js') !== false && strpos($sn, 'css/tg-snake.css') !== false, 'змейка');
-    assert_true(strpos($sn, 'id="ts"') !== false);
+    assert_true(strpos($sn, 'id="ts" data-level="easy"') !== false);
     assert_eq([false, false, false, false], [strpos($sn, 'js/tg-open.js'), strpos($sn, 'js/tg-app.js'), strpos($sn, 'ta-skel'), strpos($sn, 'js/tg-chess.js')]);
+    assert_true(strpos($render(['tgWebAppStartParam' => 'snake_medium']), 'id="ts" data-level="medium"') !== false, 'средний');
+    assert_true(strpos($render(['tgWebAppStartParam' => 'snake_hard']), 'id="ts" data-level="hard"') !== false, 'сложный');
+    assert_eq(false, strpos($render(['tgWebAppStartParam' => 'snake_x']), 'js/tg-snake.js'), 'чужой уровень — не змейка');
     assert_eq('/tg-app?tgWebAppStartParam=snake', $map['snake'] ?? null, 'ключ змейки только в initData — перезагрузка с ключом');
+    assert_eq('/tg-app?tgWebAppStartParam=snake_hard', $map['snake_hard'] ?? null);
     assert_true(strpos($open, '"/tg-app?"') !== false, 'tg-open.js не уводит игру на сайт');
 });
 

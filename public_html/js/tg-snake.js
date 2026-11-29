@@ -20,7 +20,13 @@
   var EAT_AT = 0.5;
   var IMPACT = 0.3;
   var OVER_AT = 950;
-  var BEST_KEY = "ts-best";
+  var LEVELS = {
+    easy: { speed: 5.25, name: "Лёгкий", best: "ts-best" },
+    medium: { speed: 7.35, name: "Средний", best: "ts-best-medium" },
+    hard: { speed: 9.25, name: "Сложный", best: "ts-best-hard" }
+  };
+  var LEVEL = LEVELS.hasOwnProperty(root.getAttribute("data-level")) ? root.getAttribute("data-level") : "easy";
+  var BEST_KEY = LEVELS[LEVEL].best;
   var SHADES = 24;
   var CHUNK = 9;
   var SHADOW_DOWN = 7;
@@ -83,7 +89,7 @@
     var sch = q ? q.get("scheme") : "";
     return {
       slow: num("slow", 1, 0.02, 4),
-      speed: num("speed", 5.25, 3, 20),
+      speed: num("speed", LEVELS[LEVEL].speed, 3, 20),
       seed: isFinite(seed) ? seed : Math.floor(Math.random() * 1e9),
       scheme: sch === "light" || sch === "dark" ? sch : ""
     };
@@ -1405,7 +1411,11 @@
     root.style.setProperty("--ts-ratio", String(COLS / ROWS));
     var col = el("div", "ts-col");
     var head = el("header", "ts-head");
-    head.appendChild(el("h1", "ts-title", T.title));
+    var name = el("div", "ts-name");
+    name.appendChild(el("h1", "ts-title", T.title));
+    name.appendChild(el("span", "ts-level", LEVELS[LEVEL].name));
+    head.appendChild(name);
+    root.setAttribute("data-level", LEVEL);
     var stats = el("div", "ts-stats");
     var s1 = el("div", "ts-stat");
     s1.appendChild(el("span", "ts-stat-k", T.score));
