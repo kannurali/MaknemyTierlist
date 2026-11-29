@@ -930,11 +930,13 @@ test('разделы сайта: слова, ссылки, пути и меню 
     assert_eq('snake_hard', tg_page_from_text('!змейка сложная', 'MaknemyBot'));
     assert_eq(null, tg_page_from_text('змейка очень сложный', 'MaknemyBot'));
     assert_eq(['easy', 'medium', 'hard', ''], [tg_app_level('snake'), tg_app_level('snake_medium'), tg_app_level('snake_hard'), tg_app_level('stock')]);
-    assert_eq('blocks', tg_page_from_text('Фруктопад', 'MaknemyBot'));
+    assert_eq('blocks', tg_page_from_text('Блоксы', 'MaknemyBot'));
+    assert_eq('blocks', tg_page_from_text('!блокс', 'MaknemyBot'));
+    assert_eq(null, tg_page_from_text('фруктопад', 'MaknemyBot'), 'старое имя снято');
     assert_eq('blocks', tg_page_from_text('/blocks@MaknemyBot', 'MaknemyBot'));
     assert_eq(null, tg_page_from_text('тетрис', 'MaknemyBot'), 'чужую марку словом команды не берём');
     assert_eq(['snake', 'snake', 'blocks', ''], [tg_app_kind('snake'), tg_app_kind('snake_hard'), tg_app_kind('blocks'), tg_app_kind('stock')]);
-    assert_eq('', tg_app_level('blocks'), 'у фруктопада уровней по ключу нет');
+    assert_eq('', tg_app_level('blocks'), 'у Блоксов уровней по ключу нет');
     assert_eq(['blocks'], array_values(array_filter(array_column(tg_page_commands(), 'command'), function ($c) { return $c === 'blocks'; })), '/blocks в меню');
     assert_eq('https://maknemy.com/tg-app?tgWebAppStartParam=snake', tg_page_link('', 'snake'), 'без имени бота — игра в браузере');
     $log = [];
@@ -985,11 +987,11 @@ test('мини-приложение: ключ раздела — переход 
     assert_eq('/tg-app?tgWebAppStartParam=snake', $map['snake'] ?? null, 'ключ змейки только в initData — перезагрузка с ключом');
     assert_eq('/tg-app?tgWebAppStartParam=snake_hard', $map['snake_hard'] ?? null);
     $bl = $render(['tgWebAppStartParam' => 'blocks']);
-    assert_true(strpos($bl, 'js/tg-blocks.js') !== false && strpos($bl, 'css/tg-blocks.css') !== false, 'фруктопад');
+    assert_true(strpos($bl, 'js/tg-blocks.js') !== false && strpos($bl, 'css/tg-blocks.css') !== false, 'Блоксы');
     assert_true(strpos($bl, '<main class="tb" id="tb"') !== false);
     assert_eq([false, false, false, false, false], [strpos($bl, 'js/tg-open.js'), strpos($bl, 'js/tg-app.js'), strpos($bl, 'ta-skel'), strpos($bl, 'js/tg-chess.js'), strpos($bl, 'js/tg-snake.js')]);
-    assert_eq(false, strpos($sn, 'js/tg-blocks.js'), 'в змейке фруктопада нет');
-    assert_eq('/tg-app?tgWebAppStartParam=blocks', $map['blocks'] ?? null, 'ключ фруктопада только в initData — перезагрузка с ключом');
+    assert_eq(false, strpos($sn, 'js/tg-blocks.js'), 'в змейке Блоксов нет');
+    assert_eq('/tg-app?tgWebAppStartParam=blocks', $map['blocks'] ?? null, 'ключ Блоксов только в initData — перезагрузка с ключом');
     foreach (['js/tg-blocks.js', 'css/tg-blocks.css'] as $f) {
         assert_true(is_file(__DIR__ . '/../public_html/' . $f), "$f на месте");
     }

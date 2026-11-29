@@ -7,7 +7,7 @@ require __DIR__ . '/../public_html/api/lib/cm/cm.php';
 require __DIR__ . '/cm_helpers.php';
 
 // Рекорды игр мини-приложения: api/lib/tg_game.php, api/tg_game.php и
-// «фруктопад топ» в чате. Запросы зовут tg_game_api() напрямую: подпись
+// «топ блокс» в чате. Запросы зовут tg_game_api() напрямую: подпись
 // initData проверяет gw_tg_app_auth (её тесты — в giveaway_test.php).
 
 const TGG_NOW = 1764400000;
@@ -161,27 +161,27 @@ test('миграция и schema.sql заводят одну и ту же таб
     assert_eq(false, (bool)preg_match('/^\s*lines\s/m', $a[0]), 'LINES — зарезервированное слово MySQL');
 });
 
-test('«фруктопад топ» в чате: общий топ, кнопка в игру, без таблицы — не настроено', function () {
+test('«топ блокс» в чате: общий топ, кнопка в игру, без таблицы — не настроено', function () {
     $pdo = cm_test_pdo();
     $log = [];
-    tgg_run($pdo, cm_gmsg(7, 'фруктопад топ'), $log);
+    tgg_run($pdo, cm_gmsg(7, 'топ блокс'), $log);
     assert_eq(cm_t('not_ready2'), cm_last_text($log));
     tgg_table($pdo);
-    tgg_run($pdo, cm_gmsg(7, 'Топ фруктопада'), $log);
+    tgg_run($pdo, cm_gmsg(7, 'Топ Блоксов'), $log);
     assert_eq(cm_t('blocks_top_empty'), cm_last_text($log));
     tgg_play($pdo, 501, tgg_r(12340, 30, 90), 600, TGG_NOW, ['first_name' => 'Вася', 'last_name' => '']);
     tgg_play($pdo, 502, tgg_r(800, 4, 12), 60, TGG_NOW, ['first_name' => '<b>Петя</b>', 'last_name' => '']);
-    tgg_run($pdo, cm_gmsg(7, '!фруктопад топ'), $log);
+    tgg_run($pdo, cm_gmsg(7, '!блоксы топ'), $log);
     $p = cm_calls($log, 'sendMessage');
     $p = end($p)[1];
     assert_eq(cm_t('blocks_top_head') . "\n1. Вася — 12 340\n2. <b>Петя</b> — 800\n" . cm_t('blocks_top_more', ['n' => 2]), $p['text']);
     assert_true(empty($p['parse_mode']), 'имя как есть, без HTML-разметки');
-    assert_eq([[['text' => 'Играть во Фруктопад', 'url' => 'https://t.me/' . CM_BOT . '?startapp=blocks']]], $p['reply_markup']['inline_keyboard']);
+    assert_eq([[['text' => 'Играть в Блоксы', 'url' => 'https://t.me/' . CM_BOT . '?startapp=blocks']]], $p['reply_markup']['inline_keyboard']);
     $n = count(cm_calls($log, 'sendMessage'));
-    tgg_run($pdo, cm_gmsg(7, 'фруктопад топ кто первый'), $log);
+    tgg_run($pdo, cm_gmsg(7, 'топ блокс кто первый'), $log);
     assert_eq($n, count(cm_calls($log, 'sendMessage')), 'в речи молчим');
     cm_do(cm_ctx_for($pdo, $log, CM_OWNER), 'дк игры 6');
-    tgg_run($pdo, cm_gmsg(7, '/фруктопад топ'), $log);
+    tgg_run($pdo, cm_gmsg(7, '/топ блокс'), $log);
     assert_eq(cm_t('cmd_off'), cm_last_text($log), 'игры выключены');
 });
 
@@ -198,7 +198,7 @@ test('змейка: итог — фрукты и шаги, шагов не бо�
     assert_eq(false, tg_game_plausible('snake', $s(30, 20), 60), 'фруктов больше шагов');
     assert_true(tg_game_plausible('snake', $s(TG_GAME_SNAKE_MAX, 3000), 3600), 'поле заполнено');
     assert_eq(false, tg_game_plausible('snake', $s(TG_GAME_SNAKE_MAX + 1, 3000), 3600), 'больше, чем влезает на поле');
-    assert_eq(false, tg_game_plausible('snake', tgg_r(1200, 10, 30), 600), 'итог фруктопада змейке не годится');
+    assert_eq(false, tg_game_plausible('snake', tgg_r(1200, 10, 30), 600), 'итог Блоксов змейке не годится');
 });
 
 test('змейка: у каждого уровня свой топ, метка партии — своего уровня', function () {
@@ -217,7 +217,7 @@ test('змейка: у каждого уровня свой топ, метка �
     assert_eq([25], array_column($t['top'], 'score'));
     assert_eq(['place' => 1, 'best' => 25, 'lines' => 0], $t['me']);
     [, $t] = tgg_call($pdo, ['act' => 'top', 'game' => 'blocks'], 8);
-    assert_eq([], $t['top'], 'змейка в топ фруктопада не попадает');
+    assert_eq([], $t['top'], 'змейка в топ Блоксов не попадает');
 });
 
 test('«змейка топ» в чате: три уровня по пять, кнопки во все три', function () {

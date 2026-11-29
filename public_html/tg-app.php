@@ -9,7 +9,7 @@
 // партию тоже перезагрузит с ключом в адресе. snake — игра «Змейка»
 // (TG_APP_GAMES, js/tg-snake.js): одиночная, без сервера, рекорд у игрока;
 // snake_medium / snake_hard — она же быстрее, уровень в data-level. blocks —
-// «Фруктопад» (js/tg-blocks.js), тоже одиночная и без сервера.
+// «Блоксы» (js/tg-blocks.js), тоже одиночная и без сервера.
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
@@ -43,11 +43,11 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <link rel="stylesheet" href="css/tg-snake.css?v=2" />
 <script src="js/tg-snake.js?v=3" defer></script>
 <?php elseif ($tgBlocks): ?>
-<title>Фруктопад — MAKNEMY</title>
+<title>Блоксы — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
 <link rel="stylesheet" href="css/tg-blocks.css?v=1" />
-<script src="js/tg-blocks.js?v=1" defer></script>
+<script src="js/tg-blocks.js?v=2" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
@@ -70,7 +70,7 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <noscript><p class="ts-noscript">Включите JavaScript, чтобы играть в змейку.</p></noscript>
 <?php elseif ($tgBlocks): ?>
 <main class="tb" id="tb" aria-busy="true"></main>
-<noscript><p class="tb-noscript">Включите JavaScript, чтобы играть во Фруктопад.</p></noscript>
+<noscript><p class="tb-noscript">Включите JavaScript, чтобы играть в Блоксы.</p></noscript>
 <?php elseif ($tgGo !== ''): ?>
 <main class="ta" id="ta" aria-busy="true"></main>
 <noscript><p class="ta-noscript">Включите JavaScript или откройте <a href="<?= htmlspecialchars(TG_PAGES_SITE . $tgGo, ENT_QUOTES, 'UTF-8') ?>">страницу на сайте</a>.</p></noscript>
