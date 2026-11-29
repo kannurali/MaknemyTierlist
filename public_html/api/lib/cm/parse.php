@@ -212,6 +212,14 @@ const CM_COMMANDS = [
     'змейка сложный'     => ['site', 'игры', 0, true, false],
     'змейка сложная'     => ['site', 'игры', 0, true, false],
     'snake hard'         => ['site', 'игры', 0, true, false],
+    'фруктопад'          => ['site', 'игры', 0, true, false],
+    'blocks'             => ['site', 'игры', 0, true, false],
+    'фруктопад топ'      => ['blocks_top', 'игры', 0, true, false],
+    'топ фруктопад'      => ['blocks_top', 'игры', 0, true, false],
+    'топ фруктопада'     => ['blocks_top', 'игры', 0, true, false],
+    'змейка топ'         => ['snake_top', 'игры', 0, true, false],
+    'топ змейка'         => ['snake_top', 'игры', 0, true, false],
+    'топ змейки'         => ['snake_top', 'игры', 0, true, false],
 ];
 
 const CM_PREFIXES = ['!', '.', '/'];

@@ -5,6 +5,7 @@
 
 require_once __DIR__ . '/../chat_filter.php';
 require_once __DIR__ . '/../tg_pages.php';
+require_once __DIR__ . '/../tg_game.php';
 require_once __DIR__ . '/../chess.php';
 
 foreach (['db', 'texts', 'parse', 'send', 'queue', 'ranks', 'punish', 'words', 'filters', 'spam',

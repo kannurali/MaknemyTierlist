@@ -8,14 +8,17 @@
 // случая, когда ключ пришёл только в initData: tg-open.js проверит его там и
 // партию тоже перезагрузит с ключом в адресе. snake — игра «Змейка»
 // (TG_APP_GAMES, js/tg-snake.js): одиночная, без сервера, рекорд у игрока;
-// snake_medium / snake_hard — она же быстрее, уровень в data-level.
+// snake_medium / snake_hard — она же быстрее, уровень в data-level. blocks —
+// «Фруктопад» (js/tg-blocks.js), тоже одиночная и без сервера.
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
 $tgChess = preg_match('/^ch[1-9][0-9]{0,9}\z/', $tgStart) === 1;
+$tgGame = tg_app_kind($tgStart);
 $tgLevel = tg_app_level($tgStart);
-$tgSnake = $tgLevel !== '';
-$tgGo = $tgChess || $tgSnake ? '' : tg_page_path($tgStart);
+$tgSnake = $tgGame === 'snake';
+$tgBlocks = $tgGame === 'blocks';
+$tgGo = $tgChess || $tgGame !== '' ? '' : tg_page_path($tgStart);
 $tgMap = [];
 foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 ?>
@@ -39,6 +42,12 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <base href="/" />
 <link rel="stylesheet" href="css/tg-snake.css?v=2" />
 <script src="js/tg-snake.js?v=3" defer></script>
+<?php elseif ($tgBlocks): ?>
+<title>Фруктопад — MAKNEMY</title>
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<base href="/" />
+<link rel="stylesheet" href="css/tg-blocks.css?v=1" />
+<script src="js/tg-blocks.js?v=1" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
@@ -59,6 +68,9 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <?php elseif ($tgSnake): ?>
 <main class="ts" id="ts" data-level="<?= htmlspecialchars($tgLevel, ENT_QUOTES, 'UTF-8') ?>" aria-busy="true"></main>
 <noscript><p class="ts-noscript">Включите JavaScript, чтобы играть в змейку.</p></noscript>
+<?php elseif ($tgBlocks): ?>
+<main class="tb" id="tb" aria-busy="true"></main>
+<noscript><p class="tb-noscript">Включите JavaScript, чтобы играть во Фруктопад.</p></noscript>
 <?php elseif ($tgGo !== ''): ?>
 <main class="ta" id="ta" aria-busy="true"></main>
 <noscript><p class="ta-noscript">Включите JavaScript или откройте <a href="<?= htmlspecialchars(TG_PAGES_SITE . $tgGo, ENT_QUOTES, 'UTF-8') ?>">страницу на сайте</a>.</p></noscript>
