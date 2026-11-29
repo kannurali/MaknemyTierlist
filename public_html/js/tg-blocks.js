@@ -25,6 +25,9 @@
   var GRAVITY = [700, 630, 570, 515, 465, 420, 380, 340, 310, 280, 250, 225, 205, 185, 165, 150];
   var LINE_PTS = [0, 100, 300, 500, 800];
   var BEST_KEY = "tb-best";
+  var GAME = "blocks";
+  var HOOKS = ["seed", "seq", "speed", "slow"];
+  var TOP_FRESH = 60000;
   var OVER_AT = 1500;
   var TAU = Math.PI * 2;
   var NS = "http://www.w3.org/2000/svg";
@@ -73,7 +76,8 @@
     KeyC: "hold", ShiftLeft: "hold", ShiftRight: "hold"
   };
   var ICONS = {
-    pause: ["M9 6v12", "M15 6v12"]
+    pause: ["M9 6v12", "M15 6v12"],
+    cup: ["M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0V4z", "M7.5 6H5v1a3 3 0 0 0 3 3", "M16.5 6H19v1a3 3 0 0 1-3 3", "M12 13v5", "M8.5 20h7"]
   };
 
   var T = {
@@ -95,7 +99,20 @@
     again: "Ещё раз",
     points: "Очки",
     four: "ФРЕШ!",
-    board: "Игровое поле"
+    board: "Игровое поле",
+    top: "Топ",
+    topOpen: "Открыть топ игроков",
+    topTitle: "Топ — Блоксы",
+    close: "Закрыть",
+    players: "Всего игроков: ",
+    topWait: "Загружаем топ…",
+    topTg: "Общий топ — в Telegram",
+    topTest: "Тестовый режим, без топа",
+    topErr: "Топ сейчас недоступен",
+    topEmpty: "Пока никто не играл",
+    placeWait: "Считаем место…",
+    you: "Ты",
+    lineForms: ["линия", "линии", "линий"]
   };
 
   var params = readParams();
@@ -111,7 +128,10 @@
     var seed = q ? parseInt(q.get("seed"), 10) : NaN;
     var sch = q ? q.get("scheme") : "";
     var seq = q ? String(q.get("seq") || "").toUpperCase().replace(/[^IOTSZJL]/g, "").slice(0, 200) : "";
+    var hooked = false;
+    for (var h = 0; q && h < HOOKS.length; h++) { if (q.has(HOOKS[h])) { hooked = true; } }
     return {
+      hooked: hooked,
       seq: seq,
       slow: num("slow", 1, 0.02, 4),
       speed: num("speed", 0, 0.05, 60),
@@ -281,6 +301,10 @@
   var queue = [];
   var seqAt = 0;
   var lastKeys = false;
+  var pieces = 0;
+  var net = { run: null, gen: 0, top: null, topAt: 0 };
+  var topOpen = false;
+  var narrow = false;
   var cur = null;
   var pieceId = 0;
   var holdK = null;
@@ -348,6 +372,14 @@
   var overLevel;
   var overBtn;
   var pauseBtn;
+  var placeEl;
+  var topBtn;
+  var cardTopBtn;
+  var topEl;
+  var topList;
+  var topNote;
+  var topFoot;
+  var topClose;
 
   function readPalette() {
     var cs = window.getComputedStyle(document.documentElement);
@@ -974,6 +1006,7 @@
     var cells = absCells(curCells(), cur.x, cur.y);
     var kind = cur.kind;
     var hidden = true;
+    pieces++;
     for (var i = 0; i < cells.length; i++) {
       grid[cells[i][1]][cells[i][0]] = kind;
       if (cells[i][1] >= HIDE) { hidden = false; }
@@ -1127,6 +1160,7 @@
       bestEl.textContent = String(best);
     }
     haptic("error");
+    endRun();
     later(simNow + (calm ? 0 : OVER_AT), showOver);
     sync();
   }
@@ -1136,6 +1170,7 @@
     overEl.classList.remove("is-pause");
     overTitle.textContent = record ? T.record : T.over;
     overNum.textContent = String(score);
+    overEl.classList.remove("is-pause");
     overLines.textContent = String(lines);
     overLevel.textContent = String(level);
     overBtn.textContent = T.again;
@@ -1156,6 +1191,7 @@
     score = 0;
     lines = 0;
     level = 1;
+    pieces = 0;
     record = false;
     fall = 0;
     lockStart = -1;
@@ -1184,6 +1220,7 @@
     phase = "live";
     lastTs = -1;
     fall = 0;
+    startRun();
     sync();
   }
   function restart() {
@@ -1191,7 +1228,200 @@
     resetState();
     phase = "live";
     lastTs = -1;
+    startRun();
     sync();
+  }
+
+  function scoring() {
+    return inTelegram() && !params.hooked;
+  }
+  function api(body, done) {
+    if (!inTelegram() || typeof window.fetch !== "function") {
+      done(null, 0);
+      return;
+    }
+    body.init = tg.initData;
+    body.game = GAME;
+    var finished = false;
+    function fin(j, s) {
+      if (finished) { return; }
+      finished = true;
+      done(j, s);
+    }
+    var ctl = null;
+    try { ctl = typeof window.AbortController === "function" ? new window.AbortController() : null; } catch (e) { ctl = null; }
+    var tm = window.setTimeout(function () {
+      if (ctl) { call(function () { ctl.abort(); }); }
+      fin(null, 0);
+    }, 10000);
+    var opts = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", cache: "no-store" };
+    if (ctl) { opts.signal = ctl.signal; }
+    try {
+      window.fetch("api/tg_game.php", opts).then(function (r) {
+        return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: null }; });
+      }).then(function (x) {
+        window.clearTimeout(tm);
+        fin(x.s === 200 && x.j && x.j.ok ? x.j : null, x.s);
+      }, function () {
+        window.clearTimeout(tm);
+        fin(null, 0);
+      });
+    } catch (e) {
+      window.clearTimeout(tm);
+      fin(null, 0);
+    }
+  }
+  function startRun() {
+    net.gen++;
+    net.run = null;
+    if (!scoring()) { return; }
+    var gen = net.gen;
+    api({ act: "start" }, function (j) {
+      if (gen === net.gen && j && typeof j.run === "string") { net.run = j.run; }
+    });
+  }
+  function endRun() {
+    var run = net.run;
+    net.run = null;
+    net.gen++;
+    var gen = net.gen;
+    if (!inTelegram()) {
+      setPlace(T.topTg, "");
+      return;
+    }
+    if (params.hooked) {
+      setPlace(T.topTest, "");
+      return;
+    }
+    setPlace(T.placeWait, "is-wait");
+    var done = function (j) {
+      if (j) {
+        if (j.top) {
+          net.top = j;
+          net.topAt = Date.now();
+          if (topOpen) { renderTop(j); }
+        }
+        if (typeof j.best === "number" && j.best > best) {
+          best = j.best;
+          saveBest(best);
+          bestEl.textContent = String(best);
+        }
+      }
+      if (gen !== net.gen || phase !== "over") { return; }
+      if (!j) {
+        setPlace(T.topErr, "");
+        return;
+      }
+      if (typeof j.record === "boolean" && j.record !== record) {
+        record = j.record;
+        if (!overEl.hidden) { showOver(); }
+      }
+      setPlace(placeText(j.me, j.players), "");
+    };
+    if (run && score > 0) {
+      api({ act: "end", run: run, score: score, lines: lines, level: level, pieces: pieces }, done);
+    } else {
+      api({ act: "top" }, done);
+    }
+  }
+  function placeText(me, players) {
+    if (!me || !me.place) { return ""; }
+    if (me.place <= 10) { return "Ты в топе: " + me.place + "-е место"; }
+    return me.place + "-е место из " + players;
+  }
+  function setPlace(text, cls) {
+    placeEl.textContent = text;
+    placeEl.className = "tb-card-place" + (cls ? " " + cls : "");
+  }
+  function plural(n, forms) {
+    var a = Math.abs(n) % 100;
+    var b = a % 10;
+    if (a > 10 && a < 20) { return forms[2]; }
+    if (b > 1 && b < 5) { return forms[1]; }
+    if (b === 1) { return forms[0]; }
+    return forms[2];
+  }
+  function myName() {
+    var u = null;
+    try { u = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null; } catch (e) { u = null; }
+    var n = u ? ((u.first_name || "") + " " + (u.last_name || "")).trim() : "";
+    return n || T.you;
+  }
+  function topRow(r, tail) {
+    var n = parseInt(r.n, 10) || 0;
+    var li = el("li", "tb-top-row" + (r.me ? " is-me" : "") + (n >= 1 && n <= 3 ? " is-p" + n : "") + (tail ? " is-tail" : ""));
+    li.appendChild(el("span", "tb-top-n", String(n)));
+    li.appendChild(el("span", "tb-top-name", String(r.name == null ? "" : r.name)));
+    li.appendChild(el("span", "tb-top-score", String(parseInt(r.score, 10) || 0)));
+    var ln = parseInt(r.lines, 10) || 0;
+    li.appendChild(el("span", "tb-top-lines", ln + " " + plural(ln, T.lineForms)));
+    return li;
+  }
+  function renderTop(j) {
+    topList.textContent = "";
+    topFoot.textContent = "";
+    if (!j) {
+      topNote.textContent = T.topWait;
+      topNote.hidden = false;
+      return;
+    }
+    var rows = j.top || [];
+    var inTop = false;
+    for (var i = 0; i < rows.length; i++) {
+      topList.appendChild(topRow(rows[i], false));
+      if (rows[i].me) { inTop = true; }
+    }
+    if (j.me && j.me.place && !inTop) {
+      var gap = el("li", "tb-top-gap");
+      gap.setAttribute("aria-hidden", "true");
+      topList.appendChild(gap);
+      topList.appendChild(topRow({ n: j.me.place, name: myName(), score: j.me.best, lines: j.me.lines, me: true }, true));
+    }
+    topNote.hidden = rows.length > 0;
+    topNote.textContent = rows.length ? "" : T.topEmpty;
+    topFoot.textContent = T.players + (parseInt(j.players, 10) || 0);
+    var mine = inTop ? topList.querySelector(".tb-top-row.is-me") : null;
+    if (mine && mine.offsetTop + mine.offsetHeight > topList.scrollTop + topList.clientHeight) {
+      topList.scrollTop = Math.max(0, mine.offsetTop + mine.offsetHeight - topList.clientHeight + 8);
+    }
+  }
+  function openTop() {
+    if (topOpen) { return; }
+    if (phase === "live") { pause(); }
+    topOpen = true;
+    root.setAttribute("data-top", "open");
+    topEl.hidden = false;
+    topList.scrollTop = 0;
+    if (!inTelegram()) {
+      topList.textContent = "";
+      topFoot.textContent = "";
+      topNote.textContent = T.topTg;
+      topNote.hidden = false;
+    } else {
+      renderTop(net.top);
+      api({ act: "top" }, function (j) {
+        if (j) {
+          net.top = j;
+          net.topAt = Date.now();
+        }
+        if (!topOpen) { return; }
+        if (j) { renderTop(j); }
+        else if (!net.top || Date.now() - net.topAt > TOP_FRESH) {
+          topList.textContent = "";
+          topFoot.textContent = "";
+          topNote.textContent = T.topErr;
+          topNote.hidden = false;
+        }
+      });
+    }
+    if (lastKeys) { call(function () { topClose.focus({ preventScroll: true }); }); }
+  }
+  function closeTop() {
+    if (!topOpen) { return; }
+    topOpen = false;
+    root.removeAttribute("data-top");
+    topEl.hidden = true;
+    if (lastKeys && phase === "over" && !overEl.hidden) { call(function () { overBtn.focus({ preventScroll: true }); }); }
   }
   function pause() {
     if (phase !== "live") { return; }
@@ -1484,6 +1714,7 @@
       canvas.height = Math.round(h * dpr);
       view.ready = true;
       boardKey = "";
+      syncNums();
     }
     paintMinis();
   }
@@ -1492,6 +1723,11 @@
     linesEl.textContent = String(lines);
     levelEl.textContent = String(level);
     meterEl.style.transform = "scaleX(" + (lines % 10) / 10 + ")";
+    var nw = view.w > 0 && view.w < 240;
+    if (nw !== narrow) {
+      narrow = nw;
+      root.classList.toggle("is-narrow", narrow);
+    }
   }
   function syncData() {
     root.setAttribute("data-piece", cur ? cur.kind : "");
@@ -1606,11 +1842,42 @@
     meta.appendChild(m1.node);
     meta.appendChild(m2.node);
     card.appendChild(meta);
+    placeEl = el("p", "tb-card-place", "");
+    placeEl.setAttribute("aria-live", "polite");
+    card.appendChild(placeEl);
+    var btns = el("div", "tb-card-btns");
     overBtn = el("button", "tb-btn tb-btn-main", T.again);
     overBtn.type = "button";
-    card.appendChild(overBtn);
+    btns.appendChild(overBtn);
+    cardTopBtn = el("button", "tb-btn tb-card-top");
+    cardTopBtn.type = "button";
+    cardTopBtn.setAttribute("aria-label", T.topOpen);
+    cardTopBtn.appendChild(icon("cup"));
+    cardTopBtn.appendChild(el("span", "", T.top));
+    btns.appendChild(cardTopBtn);
+    card.appendChild(btns);
     overEl.appendChild(card);
     board.appendChild(overEl);
+    topEl = el("div", "tb-top");
+    topEl.hidden = true;
+    topEl.setAttribute("role", "dialog");
+    topEl.setAttribute("aria-modal", "true");
+    topEl.setAttribute("aria-label", T.topTitle);
+    var tcard = el("div", "tb-top-card");
+    tcard.appendChild(el("p", "tb-top-title", T.topTitle));
+    var tbody = el("div", "tb-top-body");
+    topList = el("ol", "tb-top-list");
+    tbody.appendChild(topList);
+    topNote = el("p", "tb-top-note", T.topWait);
+    tbody.appendChild(topNote);
+    tcard.appendChild(tbody);
+    topFoot = el("p", "tb-top-foot", "");
+    tcard.appendChild(topFoot);
+    topClose = el("button", "tb-btn tb-btn-main", T.close);
+    topClose.type = "button";
+    tcard.appendChild(topClose);
+    topEl.appendChild(tcard);
+    board.appendChild(topEl);
     frame.appendChild(board);
     play.appendChild(frame);
 
@@ -1639,11 +1906,19 @@
     nums.appendChild(n1.node);
     nums.appendChild(n2.node);
     side.appendChild(nums);
-    pauseBtn = el("button", "tb-pause");
+    var tools = el("div", "tb-tools");
+    topBtn = el("button", "tb-tool tb-tool-top");
+    topBtn.type = "button";
+    topBtn.setAttribute("aria-label", T.topOpen);
+    topBtn.appendChild(icon("cup"));
+    topBtn.appendChild(el("span", "", T.top));
+    tools.appendChild(topBtn);
+    pauseBtn = el("button", "tb-tool tb-pause");
     pauseBtn.type = "button";
     pauseBtn.setAttribute("aria-label", T.pause);
     pauseBtn.appendChild(icon("pause"));
-    side.appendChild(pauseBtn);
+    tools.appendChild(pauseBtn);
+    side.appendChild(tools);
     play.appendChild(side);
     col.appendChild(play);
 
@@ -1733,19 +2008,45 @@
     lastTap = { t: t, x: e.clientX, y: e.clientY };
   }
 
+  function press(btn, fn) {
+    var at = -1e9;
+    btn.addEventListener("pointerup", function (e) {
+      if (e.pointerType === "mouse") { return; }
+      at = Date.now();
+      fn();
+    });
+    btn.addEventListener("click", function () {
+      if (Date.now() - at < 700) { return; }
+      fn();
+    });
+  }
+
   function bindInput() {
     overBtn.addEventListener("click", function () {
       if (phase === "paused") { resume(); }
       else if (phase === "over") { restart(); }
     });
-    pauseBtn.addEventListener("click", function () {
+    press(pauseBtn, function () {
+      if (topOpen) { return; }
       if (phase === "ready") { begin(); return; }
       togglePause();
     });
+    press(topBtn, openTop);
+    press(cardTopBtn, openTop);
+    press(topClose, closeTop);
     document.addEventListener("keydown", function (e) {
       if (e.altKey || e.ctrlKey || e.metaKey) { return; }
       lastKeys = true;
       var code = e.code;
+      if (topOpen) {
+        if (code === "Escape") {
+          e.preventDefault();
+          closeTop();
+        } else if (KEYS[code] || code === "KeyP") {
+          e.preventDefault();
+        }
+        return;
+      }
       if (code === "Escape" || code === "KeyP") {
         e.preventDefault();
         if (!e.repeat) { togglePause(); }
@@ -1775,7 +2076,7 @@
     });
     root.addEventListener("pointerdown", function (e) {
       lastKeys = false;
-      if (e.button > 0) { return; }
+      if (e.button > 0 || topOpen) { return; }
       if (e.target && e.target.closest && e.target.closest("button")) { return; }
       if (e.pointerType === "mouse") {
         if (phase === "ready") { begin(); }
