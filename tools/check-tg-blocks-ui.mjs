@@ -1,11 +1,16 @@
-// Browser check for «Фруктопад» in the Mini App (/tg-app?tgWebAppStartParam=blocks):
+// Browser check for «Блоксы» in the Mini App (/tg-app?tgWebAppStartParam=blocks):
 // real keys, clicks and touch gestures drive the game; the page's data-* hooks
 // (data-phase, data-piece, data-pos, data-next, data-hold) and ?seed= / ?seq=
 // / ?speed= make the runs repeatable. Touch gestures (swipes, taps, double
 // taps) go through CDP Input.dispatchTouchEvent, so the page receives real
 // pointer events with pointerType "touch".
 //
-//   node tools/check-tg-blocks-ui.mjs [keys,soft,touch,over,four,calm,shots] [http://127.0.0.1:9481] [out-dir] [shot-prefix]
+//   node tools/check-tg-blocks-ui.mjs [keys,soft,touch,over,four,calm,shots,top,topme,nonet,hooks,errors,gesturetop,topshots] [http://127.0.0.1:9481] [out-dir] [shot-prefix]
+//
+// The shared top (top, topme, nonet, hooks, errors, gesturetop, topshots) runs
+// with a telegram-web-app.js stub that has non-empty initData, the site's
+// Telegram CSP header from public_html/.htaccess, and /api/tg_game.php answered
+// by page.route, so no real server state is touched.
 //
 // Needs a PHP server over public_html and Playwright next to this script
 // (tools/node_modules, Chrome through channel: 'chrome'). telegram-web-app.js
@@ -22,6 +27,72 @@ const want = new Set((process.argv[2] || 'keys,soft,touch,over,shots').split(','
 const BASE = (process.argv[3] || 'http://127.0.0.1:9481') + '/tg-app.php?tgWebAppStartParam=blocks';
 const OUT = path.resolve(process.argv[4] || path.join(HERE, 'scratch_tg_blocks_shots'));
 const PFX = process.argv[5] || 'tbg';
+const HTACCESS = fs.readFileSync(path.join(HERE, '..', 'public_html', '.htaccess'), 'utf8');
+const CSP = HTACCESS.split('\n').filter(l => l.includes('Header always set Content-Security-Policy') && l.includes('telegram.org'))[0].match(/"(.+)"/)[1];
+const RUN = '1764400000.' + 'a'.repeat(32);
+function tgStub(init, scheme) {
+  return `window.Telegram={WebApp:{version:'8.0',platform:'ios',colorScheme:'${scheme || 'dark'}',themeParams:{},initData:${JSON.stringify(init)},initDataUnsafe:{user:{id:1,first_name:'Тест'}},
+ready(){},expand(){},close(){},isVersionAtLeast(){return true},disableVerticalSwipes(){},enableClosingConfirmation(){},
+onEvent(){},offEvent(){},setHeaderColor(){},setBackgroundColor(){},setBottomBarColor(){},
+HapticFeedback:{impactOccurred(){},notificationOccurred(){},selectionChanged(){}}}};`;
+}
+function topRows(meAt) {
+  const rows = [];
+  for (let i = 1; i <= 10; i++) {
+    rows.push({ n: i, name: i === 1 ? 'Очень-очень длинное имя игрока для проверки многоточия' : i === meAt ? 'Тест' : 'Игрок ' + i, score: 24000 - i * 1700, lines: 130 - i * 9, me: i === meAt });
+  }
+  return rows;
+}
+async function openTg(opts, q, api) {
+  api = api || {};
+  const ctx = await b.newContext(opts);
+  const p = await ctx.newPage();
+  p.setDefaultNavigationTimeout(45000);
+  p.setDefaultTimeout(15000);
+  const errs = [];
+  const log = [];
+  p.on('console', m => {
+    if (m.type() !== 'error' && m.type() !== 'warning') { return; }
+    if (api.status && m.text().includes('Failed to load resource')) { return; }
+    errs.push(m.type() + ': ' + m.text());
+  });
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await p.route('https://telegram.org/**', r => r.fulfill({ body: tgStub(api.init === undefined ? 'query_id=1&user=%7B%22id%22%3A1%7D&hash=x' : api.init, api.scheme), contentType: 'text/javascript' }));
+  await p.route(u => u.pathname === '/tg-app.php', async r => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': CSP } });
+  });
+  await p.route(u => u.pathname === '/api/tg_game.php', async r => {
+    let body = {};
+    try { body = JSON.parse(r.request().postData() || '{}'); } catch (e) { body = {}; }
+    log.push(body);
+    if (api.status) {
+      await r.fulfill({ status: api.status, contentType: 'application/json', body: JSON.stringify({ ok: false, error: api.status === 403 ? 'auth' : api.status === 404 ? 'none' : 'oops' }) });
+      return;
+    }
+    const meAt = api.meAt || 0;
+    const extra = { top: topRows(meAt), me: meAt ? { place: meAt, best: 24000 - meAt * 1700, lines: 40 } : { place: 27, best: 4200, lines: 31 }, players: 340 };
+    if (body.act === 'start') { await r.fulfill({ json: { ok: true, run: RUN } }); return; }
+    if (body.act === 'end') { await r.fulfill({ json: { ok: true, best: api.best || body.score, record: !!api.record, ...extra } }); return; }
+    await r.fulfill({ json: { ok: true, ...extra } });
+  });
+  await p.goto(BASE + (q || ''), { waitUntil: 'load' });
+  await p.waitForTimeout(600);
+  return { ctx, p, errs, log };
+}
+const acts = log => log.map(x => x.act);
+async function playToOver(p) {
+  await tapKey(p, 'Enter');
+  let drops = 0;
+  for (let guard = 0; guard < 80 && await phase(p) === 'live'; guard++) {
+    await tapKey(p, 'Space');
+    drops++;
+    await p.waitForTimeout(20);
+  }
+  await p.locator('.tb-over .tb-card-btns .tb-btn-main').waitFor({ state: 'visible', timeout: 5000 });
+  await p.waitForTimeout(400);
+  return drops;
+}
 fs.mkdirSync(OUT, { recursive: true });
 const b = await chromium.launch({ channel: 'chrome' });
 let fails = 0;
@@ -173,7 +244,7 @@ if (want.has('keys')) {
   check('pause on blur/hidden (other tab in front)', await phase(p) === 'paused', await phase(p));
   await p.bringToFront();
   await p.waitForTimeout(200);
-  await p.locator('.tb-over .tb-btn').click();
+  await p.locator('.tb-over .tb-btn-main').click();
   check('resume by "Продолжить" click', await phase(p) === 'live');
   await p.locator('.tb-pause').click();
   check('pause by panel button click', await phase(p) === 'paused');
@@ -191,7 +262,7 @@ if (want.has('over')) {
   let guard = 0;
   while (await phase(p) === 'live' && guard++ < 60) { await tapKey(p, 'Space'); await p.waitForTimeout(30); }
   check('game over reached by drops', await phase(p) === 'over', guard);
-  await p.locator('.tb-over .tb-btn').waitFor({ state: 'visible', timeout: 4000 });
+  await p.locator('.tb-over .tb-btn-main').waitFor({ state: 'visible', timeout: 4000 });
   const title = await txt(p, '.tb-card-title');
   const score = await txt(p, '.tb-card-num');
   check('first game ends as new record', title === 'Новый рекорд!', title);
@@ -199,7 +270,7 @@ if (want.has('over')) {
   check('record saved to localStorage tb-best', stored === score, { stored, score });
   await p.waitForTimeout(300);
   await p.screenshot({ path: `${OUT}/${PFX}-over-record-desktop.png` });
-  await p.locator('.tb-over .tb-btn').click();
+  await p.locator('.tb-over .tb-btn-main').click();
   check('"Ещё раз" restarts live', await phase(p) === 'live' && await txt(p, '.tb-stat-main') === '0');
   check('record shown in header after restart', await txt(p, '.tb-stat:nth-child(2) .tb-stat-v') === score);
   guard = 0;
@@ -333,7 +404,7 @@ if (want.has('shots')) {
   await p.waitForTimeout(400);
   let guard = 0;
   while (await phase(p) === 'live' && guard++ < 60) { await t.doubleTap(); await p.waitForTimeout(30); }
-  await p.locator('.tb-over .tb-btn').waitFor({ state: 'visible', timeout: 4000 });
+  await p.locator('.tb-over .tb-btn-main').waitFor({ state: 'visible', timeout: 4000 });
   await p.waitForTimeout(500);
   check('over card (not record) title', await txt(p, '.tb-card-title') === 'Игра окончена');
   await p.screenshot({ path: `${OUT}/${PFX}-over-390-dark.png` });
@@ -390,6 +461,151 @@ if (want.has('calm')) {
   check('no console errors (calm)', errs.length === 0, errs);
   await ctx.close();
 }
+if (want.has('top')) {
+  const { ctx, p, errs, log } = await openTg({ viewport: { width: 1280, height: 800 } }, '', { best: 99999 });
+  check('top: no requests on load', log.length === 0, acts(log));
+  await p.locator('.tb-tool-top').click();
+  await p.locator('.tb-top-row').first().waitFor({ state: 'visible' });
+  check('top before game: act=top for blocks with initData', log.length === 1 && log[0].act === 'top' && log[0].game === 'blocks' && log[0].init.startsWith('query_id='), log);
+  check('top before game: 10 rows + my row after a divider', await p.locator('.tb-top-row').count() === 11 && await p.locator('.tb-top-gap').count() === 1);
+  const meRow = p.locator('.tb-top-row.is-me');
+  check('top: my row highlighted with my place 27', await meRow.count() === 1 && (await meRow.locator('.tb-top-n').textContent()) === '27');
+  check('top: medal rows 1-3', await p.locator('.tb-top-row.is-p1, .tb-top-row.is-p2, .tb-top-row.is-p3').count() === 3);
+  const cut = await p.locator('.tb-top-row').first().locator('.tb-top-name').evaluate(n => n.scrollWidth > n.clientWidth && getComputedStyle(n).textOverflow === 'ellipsis');
+  check('top: long name cut with ellipsis', cut);
+  check('top: players footer', (await txt(p, '.tb-top-foot')) === 'Всего игроков: 340');
+  check('top: title and header use the name «Блоксы»', (await txt(p, '.tb-top-title')) === 'Топ — Блоксы' && (await txt(p, '.tb-title')) === 'Блоксы');
+  check('top: lines under the score', (await p.locator('.tb-top-row').first().locator('.tb-top-lines').textContent()) === '121 линия');
+  await tapKey(p, 'Space');
+  check('top open: game keys do nothing (still ready)', await phase(p) === 'ready');
+  await tapKey(p, 'Escape');
+  check('Esc closes top', !(await p.locator('.tb-top').isVisible()) && await phase(p) === 'ready');
+  const drops = await playToOver(p);
+  const st = log.filter(x => x.act === 'start');
+  const en = log.filter(x => x.act === 'end');
+  check('start sent once at game start', st.length === 1 && st[0].game === 'blocks');
+  check('end sent once at game over', en.length === 1, acts(log));
+  const e = en[0] || {};
+  const shown = parseInt(await txt(p, '.tb-card-num'), 10);
+  const ints = ['score', 'lines', 'level', 'pieces'].every(k => Number.isInteger(e[k]));
+  check('end: run from start, integer fields', e.run === RUN && ints, e);
+  check('end: score = card score, pieces = drops, level from lines', e.score === shown && e.pieces === drops && e.level === Math.floor(e.lines / 10) + 1, { e, shown, drops });
+  check('over card: place from server', (await txt(p, '.tb-card-place')) === '27-е место из 340', await txt(p, '.tb-card-place'));
+  check('server best above local raises header record', (await txt(p, '.tb-stat:nth-child(2) .tb-stat-v')) === '99999' && await p.evaluate(() => localStorage.getItem('tb-best')) === '99999');
+  check('server record=false flips local "Новый рекорд!"', (await txt(p, '.tb-card-title')) === 'Игра окончена', await txt(p, '.tb-card-title'));
+  await p.locator('.tb-card-top').click();
+  await p.locator('.tb-top-row').first().waitFor({ state: 'visible' });
+  check('top from over card shows my row', await p.locator('.tb-top-row.is-me').count() === 1);
+  await p.locator('.tb-top .tb-btn-main').click();
+  check('close top returns to over card', !(await p.locator('.tb-top').isVisible()) && await p.locator('.tb-over .tb-card-btns').isVisible());
+  await p.locator('.tb-over .tb-card-btns .tb-btn-main').click();
+  check('"Ещё раз" sends a new start', await phase(p) === 'live' && log.filter(x => x.act === 'start').length === 2);
+  check('no console errors (top)', errs.length === 0, errs);
+  await ctx.close();
+}
+
+if (want.has('topme')) {
+  const { ctx, p, errs } = await openTg({ viewport: { width: 1280, height: 800 } }, '', { meAt: 3, record: true });
+  await playToOver(p);
+  check('in top 10: place line', (await txt(p, '.tb-card-place')) === 'Ты в топе: 3-е место', await txt(p, '.tb-card-place'));
+  await p.locator('.tb-card-top').click();
+  await p.locator('.tb-top-row').first().waitFor({ state: 'visible' });
+  check('in top 10: my row is the 3rd, no divider', await p.locator('.tb-top-row').count() === 10 && await p.locator('.tb-top-gap').count() === 0 && (await p.locator('.tb-top-row').nth(2).getAttribute('class')).includes('is-me'));
+  check('no console errors (topme)', errs.length === 0, errs);
+  await ctx.close();
+}
+
+if (want.has('nonet')) {
+  const { ctx, p, errs, log } = await openTg({ viewport: { width: 1280, height: 800 } }, '', { init: '' });
+  await playToOver(p);
+  check('no initData: no requests at all', log.length === 0, acts(log));
+  check('no initData: quiet place line', (await txt(p, '.tb-card-place')) === 'Общий топ — в Telegram');
+  await p.locator('.tb-card-top').click();
+  check('no initData: top says it lives in Telegram', (await txt(p, '.tb-top-note')) === 'Общий топ — в Telegram' && log.length === 0);
+  check('no console errors (nonet)', errs.length === 0, errs);
+  await ctx.close();
+}
+
+if (want.has('hooks')) {
+  for (const q of ['&seq=IIIIOOOO', '&speed=0.5', '&seed=3', '&slow=1']) {
+    const { ctx, p, errs, log } = await openTg({ viewport: { width: 1280, height: 800 } }, q, {});
+    await playToOver(p);
+    check(`hook ${q}: no start/end`, log.length === 0, acts(log));
+    check(`hook ${q}: test-mode place line`, (await txt(p, '.tb-card-place')) === 'Тестовый режим, без топа');
+    check(`no console errors (hook ${q})`, errs.length === 0, errs);
+    await ctx.close();
+  }
+}
+
+if (want.has('errors')) {
+  for (const status of [403, 404, 500]) {
+    const { ctx, p, errs, log } = await openTg({ viewport: { width: 1280, height: 800 } }, '', { status });
+    await playToOver(p);
+    check(`${status}: start was tried, no end without a run`, acts(log).join(',') === 'start,top', acts(log));
+    check(`${status}: quiet place line`, (await txt(p, '.tb-card-place')) === 'Топ сейчас недоступен');
+    await p.locator('.tb-card-top').click();
+    await p.waitForTimeout(300);
+    check(`${status}: top shows a quiet note`, (await txt(p, '.tb-top-note')) === 'Топ сейчас недоступен');
+    await tapKey(p, 'Escape');
+    await p.locator('.tb-over .tb-card-btns .tb-btn-main').click();
+    check(`${status}: "Ещё раз" still works`, await phase(p) === 'live');
+    check(`no page errors (${status})`, errs.length === 0, errs);
+    await ctx.close();
+  }
+}
+
+if (want.has('gesturetop')) {
+  const { ctx, p, errs } = await openTg({ viewport: { width: 390, height: 720 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', {});
+  const t = await touchKit(p);
+  const p0 = await attr(p, 'data-pos');
+  const tb = await p.locator('.tb-tool-top').boundingBox();
+  await t.tap(tb.x + tb.width / 2, tb.y + tb.height / 2);
+  await p.locator('.tb-top-row').first().waitFor({ state: 'visible' });
+  check('touch: tap on «Топ» opens top, game stays ready', await phase(p) === 'ready' && await attr(p, 'data-pos') === p0);
+  await t.swipe(t.cell * 3, 0);
+  await t.doubleTap();
+  check('touch: gestures do nothing while top is open', await phase(p) === 'ready' && await attr(p, 'data-pos') === p0);
+  const list = await p.locator('.tb-top-list').evaluate(n => ({ scroll: n.scrollHeight > n.clientHeight, ta: getComputedStyle(n).touchAction }));
+  check('touch: list scrolls inside the overlay (pan-y)', list.ta === 'pan-y', list);
+  const cb = await p.locator('.tb-top .tb-btn-main').boundingBox();
+  await t.tap(cb.x + cb.width / 2, cb.y + cb.height / 2);
+  await p.waitForTimeout(200);
+  check('touch: «Закрыть» closes top', !(await p.locator('.tb-top').isVisible()));
+  await t.swipe(t.cell, 0);
+  check('touch: after closing, a swipe starts the game', await phase(p) === 'live');
+  await t.swipe(t.cell, 0);
+  check('touch: and moves the piece', (await pos(p))[0] === 4, await attr(p, 'data-pos'));
+  const tb2 = await p.locator('.tb-tool-top').boundingBox();
+  await t.tap(tb2.x + tb2.width / 2, tb2.y + tb2.height / 2);
+  await p.waitForTimeout(150);
+  check('touch: «Топ» during play pauses the game', await phase(p) === 'paused' && await p.locator('.tb-top').isVisible());
+  const vp = await p.evaluate(() => ({ scale: window.visualViewport ? window.visualViewport.scale : 1, sh: document.documentElement.scrollHeight, ih: window.innerHeight, sy: window.scrollY }));
+  check('touch: no page scroll or zoom', vp.scale === 1 && vp.sh <= vp.ih && vp.sy === 0, vp);
+  check('no console errors (gesturetop)', errs.length === 0, errs);
+  await ctx.close();
+}
+
+if (want.has('topshots')) {
+  for (const [w, h, scheme] of [[390, 720, 'dark'], [390, 720, 'light'], [320, 640, 'dark']]) {
+    const { ctx, p, errs } = await openTg({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', { scheme, best: 0 });
+    await p.evaluate(() => localStorage.setItem('tb-best', '999999'));
+    await p.reload({ waitUntil: 'load' });
+    await p.waitForTimeout(500);
+    await playToOver(p);
+    const vp = await p.evaluate(() => ({ sh: document.documentElement.scrollHeight, ih: window.innerHeight, sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+    check(`${w}x${h} ${scheme}: no page scroll with over card`, vp.sh <= vp.ih && vp.sw <= vp.iw, vp);
+    await p.screenshot({ path: `${OUT}/top-blocks-over-${w}-${scheme}.png` });
+    await p.locator('.tb-card-top').click();
+    await p.locator('.tb-top-row').first().waitFor({ state: 'visible' });
+    await p.waitForTimeout(500);
+    const fit = await p.evaluate(() => { const c = document.querySelector('.tb-top-card').getBoundingClientRect(); const b = document.querySelector('.tb-board').getBoundingClientRect(); return c.bottom <= b.bottom + 0.5 && c.top >= b.top - 0.5; });
+    check(`${w}x${h} ${scheme}: top card fits the board`, fit);
+    await p.screenshot({ path: `${OUT}/top-blocks-top-${w}-${scheme}.png` });
+    check(`no console errors (topshots ${w} ${scheme})`, errs.length === 0, errs);
+    await ctx.close();
+  }
+}
+
 console.log(fails ? `FAILED ${fails}` : 'ALL PASSED');
 await b.close();
 process.exitCode = fails ? 1 : 0;

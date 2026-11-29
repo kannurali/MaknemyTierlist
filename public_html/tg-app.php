@@ -7,9 +7,9 @@
 // пусто) — розыгрыш, js/tg-app.js. Карта разделов лежит в <meta> и для
 // случая, когда ключ пришёл только в initData: tg-open.js проверит его там и
 // партию тоже перезагрузит с ключом в адресе. snake — игра «Змейка»
-// (TG_APP_GAMES, js/tg-snake.js): одиночная, без сервера, рекорд у игрока;
-// snake_medium / snake_hard — она же быстрее, уровень в data-level. blocks —
-// «Блоксы» (js/tg-blocks.js), тоже одиночная и без сервера.
+// (TG_APP_GAMES, js/tg-snake.js): одиночная, рекорд у игрока и в общем топе
+// (api/tg_game.php); snake_medium / snake_hard — она же быстрее, уровень в
+// data-level. blocks — «Блоксы» (js/tg-blocks.js), так же с общим топом.
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
@@ -40,14 +40,14 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title>Змейка — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-snake.css?v=2" />
-<script src="js/tg-snake.js?v=3" defer></script>
+<link rel="stylesheet" href="css/tg-snake.css?v=3" />
+<script src="js/tg-snake.js?v=4" defer></script>
 <?php elseif ($tgBlocks): ?>
 <title>Блоксы — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-blocks.css?v=1" />
-<script src="js/tg-blocks.js?v=2" defer></script>
+<link rel="stylesheet" href="css/tg-blocks.css?v=2" />
+<script src="js/tg-blocks.js?v=3" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
