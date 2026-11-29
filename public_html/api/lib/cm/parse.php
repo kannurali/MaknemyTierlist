@@ -203,6 +203,15 @@ const CM_COMMANDS = [
     'змейка'             => ['site', 'игры', 0, true, false],
     'змейку'             => ['site', 'игры', 0, true, false],
     'snake'              => ['site', 'игры', 0, true, false],
+    'змейка легкий'      => ['site', 'игры', 0, true, false],
+    'змейка легкая'      => ['site', 'игры', 0, true, false],
+    'snake easy'         => ['site', 'игры', 0, true, false],
+    'змейка средний'     => ['site', 'игры', 0, true, false],
+    'змейка средняя'     => ['site', 'игры', 0, true, false],
+    'snake medium'       => ['site', 'игры', 0, true, false],
+    'змейка сложный'     => ['site', 'игры', 0, true, false],
+    'змейка сложная'     => ['site', 'игры', 0, true, false],
+    'snake hard'         => ['site', 'игры', 0, true, false],
 ];
 
 const CM_PREFIXES = ['!', '.', '/'];

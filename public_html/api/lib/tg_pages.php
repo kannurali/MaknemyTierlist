@@ -20,6 +20,11 @@
 // кнопкой, но страницы на сайте у них нет: tg-app.php по ключу сам рисует
 // игру (js/tg-snake.js), а путь в TG_PAGES — тот же tg-app с ключом, чтобы
 // ссылка без имени бота открыла игру в браузере.
+//
+// Уровни змейки (просьба владельца 29.11.2026): просто «змейка» — лёгкий,
+// «змейка средний» / «змейка сложный» — свой ключ. Уровень едет в
+// data-level, скорость по уровню задаёт js/tg-snake.js. В меню команд
+// бота — только /snake (лёгкий).
 
 // ключ startapp => [путь на сайте, текст сообщения, надпись кнопки]
 const TG_PAGES = [
@@ -29,11 +34,18 @@ const TG_PAGES = [
     'trading'   => ['/trading', '🤝 Трейды — объявления игроков об обмене.', 'Открыть трейды'],
     'news'      => ['/news', '📰 Новости Blox Fruits и Maknemy.', 'Открыть новости'],
     'giveaways' => ['/giveaways', '🎁 Розыгрыши фруктов на Maknemy.', 'Открыть розыгрыши'],
-    'snake'     => ['/tg-app?tgWebAppStartParam=snake', '🐍 Змейка — собирай фрукты и не врезайся в стены и в свой хвост.', 'Играть в змейку'],
+    'snake'     => ['/tg-app?tgWebAppStartParam=snake', "🐍 Змейка — собирай фрукты и не врезайся в стены и в свой хвост.\nУровень лёгкий. Быстрее: «змейка средний» или «змейка сложный».", 'Играть в змейку'],
+    'snake_medium' => ['/tg-app?tgWebAppStartParam=snake_medium', '🐍 Змейка, средний уровень — змейка ползёт быстрее. Собирай фрукты и не врезайся.', 'Играть: средний'],
+    'snake_hard'   => ['/tg-app?tgWebAppStartParam=snake_hard', '🐍 Змейка, сложный уровень — самая быстрая змейка. Собирай фрукты и не врезайся.', 'Играть: сложный'],
 ];
 
-// Ключи-игры: мини-приложение показывает их само, без перехода на сайт.
-const TG_APP_GAMES = ['snake'];
+// Ключи-игры => уровень: мини-приложение показывает их само, без перехода
+// на сайт.
+const TG_APP_GAMES = [
+    'snake'        => 'easy',
+    'snake_medium' => 'medium',
+    'snake_hard'   => 'hard',
+];
 
 // Слово команды (нижний регистр, «е» вместо «ё») => ключ. Латинские — они же
 // команды меню бота: /tierlist, /stock, /calc, /trading, /news, /giveaways.
@@ -56,6 +68,15 @@ const TG_PAGE_WORDS = [
     'змейка'      => 'snake',
     'змейку'      => 'snake',
     'snake'       => 'snake',
+    'змейка легкий'  => 'snake',
+    'змейка легкая'  => 'snake',
+    'snake easy'     => 'snake',
+    'змейка средний' => 'snake_medium',
+    'змейка средняя' => 'snake_medium',
+    'snake medium'   => 'snake_medium',
+    'змейка сложный' => 'snake_hard',
+    'змейка сложная' => 'snake_hard',
+    'snake hard'     => 'snake_hard',
 ];
 
 const TG_PAGES_SITE = 'https://maknemy.com';
@@ -89,7 +110,12 @@ function tg_page_path(string $start): string {
 }
 
 function tg_app_game(string $start): bool {
-    return in_array($start, TG_APP_GAMES, true);
+    return isset(TG_APP_GAMES[$start]);
+}
+
+// Уровень игры по ключу: easy, medium, hard; '' — ключ не игра.
+function tg_app_level(string $start): string {
+    return TG_APP_GAMES[$start] ?? '';
 }
 
 // Команды для меню бота (setMyCommands): латинские слова по разделам.
