@@ -9,7 +9,9 @@ require_once __DIR__ . '/lib/tg_game.php';
 //   "start" → {"ok": true, "run": "<метка партии>"} — в начале каждой партии;
 //   "end", "run" и итог → {"ok": true, "best": рекорд, "record": побит ли,
 //       "top": …, "me": …, "players": N}. Итог Блоксов — "score",
-//       "lines", "level", "pieces"; змейки — "score" (фрукты), "steps".
+//       "lines", "level", "pieces"; змейки — "score" (фрукты), "steps";
+//       шахмат против Stockfish ("chessbot_1" … "chessbot_4") — только
+//       победа: "moves" (все ходы в UCI) и "elo"; "best" — побед на полосе.
 //       Неправдоподобный итог — 422 {"error": "result"};
 //   "top" → {"ok": true, "top": [{n, name, score, lines, me}], "me":
 //       {place, best, lines} | null, "players": N}.

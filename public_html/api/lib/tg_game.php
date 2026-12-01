@@ -23,14 +23,28 @@
 // - частота запросов ограничена.
 // Терпеливый жулик всё равно может прислать правдоподобный счёт — для
 // игры на интерес этого достаточно.
+//
+// Шахматы против Stockfish (api/lib/chess_bot.php, решение владельца
+// 01.12.2026 — «топ побед по уровням»): у каждой полосы силы бота свой топ
+// chessbot_1 … chessbot_4. Итог — только победа: все ходы партии и сила
+// бота; сервер переигрывает партию и проверяет, что мат поставил игрок.
+// best — число побед на полосе, line_count — самый сильный побеждённый Elo.
+// Подсказки того же Stockfish со стороны сервер не увидит — как и с
+// остальными играми, это игра на интерес.
+
+require_once __DIR__ . '/chess_bot.php';
 
 // Игра => вид итога: blocks — очки, линии, уровень, фигуры; snake —
-// съеденные фрукты и шаги.
+// съеденные фрукты и шаги; chess — победа над ботом (ходы и Elo).
 const TG_GAME_SCORED = [
     'blocks'       => 'blocks',
     'snake'        => 'snake',
     'snake_medium' => 'snake',
     'snake_hard'   => 'snake',
+    'chessbot_1'   => 'chess',
+    'chessbot_2'   => 'chess',
+    'chessbot_3'   => 'chess',
+    'chessbot_4'   => 'chess',
 ];
 // Шагов в секунду на уровне змейки (LEVELS в js/tg-snake.js).
 const TG_GAME_SNAKE_SPEED = ['snake' => 5.25, 'snake_medium' => 7.35, 'snake_hard' => 9.25];
@@ -82,9 +96,19 @@ function tg_game_name(array $user): string {
 
 // Итог партии из тела запроса — целые неотрицательные числа или null.
 // blocks: score, lines, level, pieces. snake: score (фрукты), steps; lines
-// и level у змейки для таблицы — 0 и 1.
+// и level у змейки для таблицы — 0 и 1. chess: moves (все ходы партии в
+// UCI) и elo — сила бота; score — одна победа, lines — Elo.
 function tg_game_result(string $game, array $body): ?array {
     $kind = TG_GAME_SCORED[$game] ?? '';
+    if ($kind === 'chess') {
+        $moves = $body['moves'] ?? null;
+        $elo = $body['elo'] ?? null;
+        if (!is_array($moves) || count($moves) > CHESS_BOT_MAX_PLIES || !is_int($elo)) { return null; }
+        foreach ($moves as $m) {
+            if (!is_string($m) || !preg_match('/^[a-h][1-8][a-h][1-8][qrbn]?\z/', $m)) { return null; }
+        }
+        return ['score' => 1, 'lines' => $elo, 'level' => 1, 'moves' => array_values($moves)];
+    }
     $keys = $kind === 'blocks' ? ['score', 'lines', 'level', 'pieces'] : ($kind === 'snake' ? ['score', 'steps'] : []);
     if (!$keys) { return null; }
     $out = [];
@@ -108,8 +132,13 @@ function tg_game_result(string $game, array $body): ?array {
 // - фруктов от 1 до TG_GAME_SNAKE_MAX, на каждый — хотя бы шаг;
 // - шагов не больше, чем змейка делает за $dur на своём уровне (+2 с на
 //   округление времени).
+// Шахматы: Elo бота — с полосы этого топа, партия по правилам кончилась
+// матом от игрока (chess_bot_win).
 function tg_game_plausible(string $game, array $r, int $dur): bool {
     $kind = TG_GAME_SCORED[$game] ?? '';
+    if ($kind === 'chess') {
+        return chess_bot_band($r['lines']) === $game && chess_bot_win($r['moves'], $dur) !== '';
+    }
     if ($kind === 'snake') {
         if ($r['score'] <= 0 || $r['score'] > TG_GAME_SNAKE_MAX || $r['steps'] < $r['score']) { return false; }
         return $r['steps'] <= ($dur + 2) * TG_GAME_SNAKE_SPEED[$game];
@@ -124,7 +153,9 @@ function tg_game_plausible(string $game, array $r, int $dur): bool {
 
 // Записать итог партии. Рекорд обновляется, только если он выше прежнего;
 // имя и число партий — каждый раз. ['best' => рекорд, 'record' => побит ли].
+// Шахматы — tg_game_save_win: там не рекорд, а счёт побед.
 function tg_game_save(PDO $pdo, string $game, int $uid, string $name, array $r, int $now): array {
+    if ((TG_GAME_SCORED[$game] ?? '') === 'chess') { return tg_game_save_win($pdo, $game, $uid, $name, $r['lines'], $now); }
     $st = $pdo->prepare('SELECT best FROM tg_game_scores WHERE game = :g AND user_id = :u');
     $st->execute([':g' => $game, ':u' => $uid]);
     $old = $st->fetchColumn();
@@ -144,6 +175,26 @@ function tg_game_save(PDO $pdo, string $game, int $uid, string $name, array $r, 
     $pdo->prepare('UPDATE tg_game_scores SET name = :n, games = games + 1, updated_at = :t WHERE game = :g AND user_id = :u')
         ->execute([':g' => $game, ':u' => $uid, ':n' => $name, ':t' => $now]);
     return ['best' => $old, 'record' => false];
+}
+
+// Победа над ботом: best — побед на полосе +1, line_count — самый сильный
+// побеждённый Elo. best_at — время последней победы: при равном счёте выше
+// тот, кто набрал его раньше. ['best' => побед, 'record' => true].
+function tg_game_save_win(PDO $pdo, string $game, int $uid, string $name, int $elo, int $now): array {
+    $st = $pdo->prepare('SELECT best, line_count FROM tg_game_scores WHERE game = :g AND user_id = :u');
+    $st->execute([':g' => $game, ':u' => $uid]);
+    $old = $st->fetch(PDO::FETCH_ASSOC);
+    if ($old === false) {
+        $pdo->prepare('INSERT INTO tg_game_scores (game, user_id, name, best, line_count, level, games, best_at, updated_at)
+            VALUES (:g, :u, :n, 1, :l, 1, 1, :t, :t)')
+            ->execute([':g' => $game, ':u' => $uid, ':n' => $name, ':l' => $elo, ':t' => $now]);
+        return ['best' => 1, 'record' => true];
+    }
+    $wins = (int)$old['best'] + 1;
+    $pdo->prepare('UPDATE tg_game_scores SET name = :n, best = :b, line_count = :l, games = games + 1, best_at = :t, updated_at = :t
+        WHERE game = :g AND user_id = :u')
+        ->execute([':g' => $game, ':u' => $uid, ':n' => $name, ':b' => $wins, ':l' => max((int)$old['line_count'], $elo), ':t' => $now]);
+    return ['best' => $wins, 'record' => true];
 }
 
 // Топ игры: первые $limit по рекорду (равный рекорд — кто поставил раньше),

@@ -11,18 +11,26 @@
   var TAU = Math.PI * 2;
   var TOP_FRESH = 60000;
   var LEVEL_KEY = "tgm-level";
+  var CHESS_KEY = "tgm-chess-level";
   var FRUIT_ICON = "assets/snake/buddha.webp";
   var KNIGHT = "assets/games/knight.svg";
   var TONGUE = "#ff3d5e";
   var ICONS = {
     cup: ["M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0V4z", "M7.5 6H5v1a3 3 0 0 0 3 3", "M16.5 6H19v1a3 3 0 0 1-3 3", "M12 13v5", "M8.5 20h7"],
     close: ["M6.5 6.5l11 11", "M17.5 6.5l-11 11"],
-    play: ["M8.5 6.2v11.6L18 12z"]
+    play: ["M8.5 6.2v11.6L18 12z"],
+    chip: ["M9 2.8v3", "M15 2.8v3", "M9 18.2v3", "M15 18.2v3", "M2.8 9h3", "M2.8 15h3", "M18.2 9h3", "M18.2 15h3", "M8.4 5.8h7.2a2.6 2.6 0 0 1 2.6 2.6v7.2a2.6 2.6 0 0 1-2.6 2.6H8.4a2.6 2.6 0 0 1-2.6-2.6V8.4a2.6 2.6 0 0 1 2.6-2.6z", "M10.4 10.4h3.2v3.2h-3.2z"]
   };
   var LEVELS = [
     { id: "easy", key: "snake", name: "Лёгкий", best: "ts-best" },
     { id: "medium", key: "snake_medium", name: "Средний", best: "ts-best-medium" },
     { id: "hard", key: "snake_hard", name: "Сложный", best: "ts-best-hard" }
+  ];
+  var CHESS_LEVELS = [
+    { id: "c1", key: "chessbot_1", name: "Новичок" },
+    { id: "c2", key: "chessbot_2", name: "Любитель" },
+    { id: "c3", key: "chessbot_3", name: "Сильный" },
+    { id: "c4", key: "chessbot_4", name: "Мастер" }
   ];
   var FRUITS = {
     magma: { base: "#ff5a24", light: "#ffb878", deep: "#a3200b" },
@@ -54,6 +62,11 @@
     chess: "Шахматы",
     chessDesc: "Позови соперника в чате: ответь на его сообщение словом",
     chessWord: "шахматы",
+    chessLead: "Обыграй Stockfish — победы идут в топ уровня",
+    chessPlay: "Играть со Stockfish",
+    chessEmpty: "Пока никто не обыграл бота",
+    chessNotIn: "Тебя пока нет в топе — обыграй бота",
+    winForms: ["победа", "победы", "побед"],
     play: "Играть",
     top: "Топ",
     topOpen: "Весь топ: ",
@@ -75,7 +88,8 @@
 
   var GAMES = {
     snake: { title: T.snake, desc: T.snakeDesc, levels: true },
-    blocks: { title: T.blocks, desc: T.blocksDesc, levels: false }
+    blocks: { title: T.blocks, desc: T.blocksDesc, levels: false },
+    chess: { title: T.chess, desc: T.chessLead, levels: true }
   };
 
   var params = readParams();
@@ -84,7 +98,7 @@
   try { mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null; } catch (e) { mq = null; }
   calm = !!(mq && mq.matches);
 
-  var state = { tops: null, at: 0, status: "wait", gen: 0, level: loadLevel(), leaving: false };
+  var state = { tops: null, at: 0, status: "wait", gen: 0, level: loadLevel(), chess: loadChess(), leaving: false };
   var cards = {};
   var levelCtls = [];
   var sheet = null;
@@ -184,11 +198,27 @@
     for (var i = 0; i < LEVELS.length; i++) { if (LEVELS[i].id === v) { return i; } }
     return 0;
   }
+  function loadChess() {
+    var v = load(CHESS_KEY);
+    for (var i = 0; i < CHESS_LEVELS.length; i++) { if (CHESS_LEVELS[i].id === v) { return i; } }
+    return 0;
+  }
+  function levelsOf(g) {
+    return g === "chess" ? CHESS_LEVELS : LEVELS;
+  }
+  function levelAt(g) {
+    return g === "chess" ? state.chess : state.level;
+  }
   function localBest(g) {
+    if (g === "chess") { return 0; }
     return int(load(g === "snake" ? LEVELS[state.level].best : "tb-best"));
   }
   function keyOf(g) {
+    if (g === "chess") { return CHESS_LEVELS[state.chess].key; }
     return g === "snake" ? LEVELS[state.level].key : "blocks";
+  }
+  function startKey(g) {
+    return g === "chess" ? "chessbot" : keyOf(g);
   }
   function dataOf(g) {
     var d = state.tops ? state.tops[keyOf(g)] : null;
@@ -761,68 +791,80 @@
     raf(loop);
   }
 
-  function levelControl(where) {
-    var wrap = el("div", "tgm-levels");
+  function levelControl(where, g) {
+    var list = levelsOf(g);
+    var wrap = el("div", "tgm-levels" + (list.length === 4 ? " is-4" : ""));
     wrap.setAttribute("role", "radiogroup");
     wrap.setAttribute("aria-label", T.level);
     var thumb = el("span", "tgm-thumb");
     thumb.setAttribute("aria-hidden", "true");
     wrap.appendChild(thumb);
     var btns = [];
-    for (var i = 0; i < LEVELS.length; i++) {
+    for (var i = 0; i < list.length; i++) {
       var b = button("tgm-lv");
       b.setAttribute("role", "radio");
-      b.setAttribute("data-lv", LEVELS[i].id);
+      b.setAttribute("data-lv", list[i].id);
       var dot = el("span", "tgm-lv-dot");
       dot.setAttribute("aria-hidden", "true");
       b.appendChild(dot);
-      b.appendChild(el("span", "tgm-lv-name", LEVELS[i].name));
+      b.appendChild(el("span", "tgm-lv-name", list[i].name));
       wrap.appendChild(b);
       btns.push(b);
       (function (idx) {
-        b.addEventListener("click", function () { pickLevel(idx, true); });
+        b.addEventListener("click", function () { pickLevel(g, idx, true); });
       })(i);
     }
     wrap.addEventListener("keydown", function (e) {
+      var cur = levelAt(g);
       var d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-      if (e.key === "Home") { d = -state.level; }
-      if (e.key === "End") { d = LEVELS.length - 1 - state.level; }
+      if (e.key === "Home") { d = -cur; }
+      if (e.key === "End") { d = list.length - 1 - cur; }
       if (!d) { return; }
       e.preventDefault();
-      pickLevel((state.level + d + LEVELS.length) % LEVELS.length, true);
-      btns[state.level].focus();
+      pickLevel(g, (cur + d + list.length) % list.length, true);
+      btns[levelAt(g)].focus();
     });
-    var ctl = { wrap: wrap, btns: btns, where: where };
+    var ctl = { wrap: wrap, btns: btns, where: where, game: g };
     levelCtls.push(ctl);
     return ctl;
   }
   function syncLevels() {
-    var lv = LEVELS[state.level].id;
     for (var i = 0; i < levelCtls.length; i++) {
       var ctl = levelCtls[i];
-      ctl.wrap.setAttribute("data-lv", lv);
-      ctl.wrap.style.setProperty("--tgm-i", String(state.level));
+      var at = levelAt(ctl.game);
+      ctl.wrap.setAttribute("data-lv", levelsOf(ctl.game)[at].id);
+      ctl.wrap.style.setProperty("--tgm-i", String(at));
       for (var j = 0; j < ctl.btns.length; j++) {
-        var on = j === state.level;
+        var on = j === at;
         ctl.btns[j].setAttribute("aria-checked", on ? "true" : "false");
         ctl.btns[j].tabIndex = on ? 0 : -1;
       }
     }
     var card = cards.snake;
     if (card) {
-      card.el.setAttribute("data-lv", lv);
+      card.el.setAttribute("data-lv", LEVELS[state.level].id);
       card.play.setAttribute("aria-label", T.play + ": " + T.snake + ", " + LEVELS[state.level].name);
       card.top.setAttribute("aria-label", T.topOpen + T.snake + ", " + LEVELS[state.level].name);
     }
+    var chess = cards.chess;
+    if (chess) {
+      chess.el.setAttribute("data-lv", CHESS_LEVELS[state.chess].id);
+      chess.top.setAttribute("aria-label", T.topOpen + T.chess + ", " + CHESS_LEVELS[state.chess].name);
+    }
   }
-  function pickLevel(i, user) {
-    if (i === state.level) { return; }
-    state.level = i;
-    store(LEVEL_KEY, LEVELS[i].id);
+  function pickLevel(g, i, user) {
+    if (i === levelAt(g)) { return; }
+    if (g === "chess") {
+      state.chess = i;
+      store(CHESS_KEY, CHESS_LEVELS[i].id);
+    } else {
+      state.level = i;
+      store(LEVEL_KEY, LEVELS[i].id);
+    }
     if (user) { haptic("select"); }
     syncLevels();
-    renderCard("snake", true);
-    if (sheet && sheet.open && sheet.game === "snake") { renderSheet(true); }
+    renderCard(g, true);
+    if (sheet && sheet.open && sheet.game === g) { renderSheet(true); }
   }
 
   function row(r, g, opts) {
@@ -851,7 +893,16 @@
       pts.appendChild(img);
       pts.setAttribute("aria-label", int(r.score) + " " + T.fruits);
     }
+    if (g === "chess") {
+      var wins = plural(int(r.score), T.winForms);
+      pts.appendChild(el("span", "tgm-unit", wins));
+      pts.setAttribute("aria-label", int(r.score) + " " + wins);
+    }
     li.appendChild(pts);
+    if (g === "chess" && int(r.lines)) {
+      li.appendChild(el("span", "tgm-lines", "до " + int(r.lines) + " Elo"));
+      li.className += " has-lines";
+    }
     if (g === "blocks" && r.lines != null) {
       var ln = int(r.lines);
       li.appendChild(el("span", "tgm-lines", ln + " " + plural(ln, T.lineForms)));
@@ -908,6 +959,12 @@
     o.noteWrap.hidden = !text && !retry;
   }
 
+  function emptyData(g) {
+    var d = dataOf(g);
+    if (!d && g === "chess" && state.status === "ok") { d = { top: [], me: null, players: 0 }; }
+    return d;
+  }
+
   function renderCard(g, swap) {
     var c = cards[g];
     if (!c) { return; }
@@ -916,7 +973,7 @@
     c.foot.textContent = "";
     c.foot.hidden = true;
     c.box.setAttribute("data-state", state.status);
-    var d = dataOf(g);
+    var d = emptyData(g);
     if (state.status === "wait" && !d) {
       skeleton(c.list, 4);
       c.box.setAttribute("aria-busy", "true");
@@ -931,11 +988,11 @@
       return;
     }
     if (!d.top.length) {
-      setNote(c, T.topEmpty, false);
+      setNote(c, g === "chess" ? T.chessEmpty : T.topEmpty, false);
     } else {
       fill(c.list, g, { top: d.top, me: d.me }, 3);
       if (!(d.me && int(d.me.place))) {
-        var li = el("li", "tgm-hint", T.notIn);
+        var li = el("li", "tgm-hint", g === "chess" ? T.chessNotIn : T.notIn);
         c.list.appendChild(li);
       }
     }
@@ -948,18 +1005,23 @@
     if (!sheet || !sheet.game) { return; }
     var g = sheet.game;
     sheet.title.textContent = T.topTitle + GAMES[g].title;
-    sheet.levels.wrap.hidden = g !== "snake";
+    var lvOn = g === "chess" ? sheet.chessLevels.wrap : sheet.levels.wrap;
+    var lvOff = g === "chess" ? sheet.levels.wrap : sheet.chessLevels.wrap;
+    if (lvOff.parentNode) { lvOff.parentNode.replaceChild(lvOn, lvOff); }
+    lvOn.hidden = g !== "snake" && g !== "chess";
+    var label = g === "chess" ? T.chessPlay : T.play;
+    if (sheet.playT.textContent !== label) { sheet.playT.textContent = label; }
     sheet.list.textContent = "";
     sheet.foot.textContent = "";
     setNote(sheet, "", false);
     sheet.el.setAttribute("data-game", g);
-    var d = dataOf(g);
+    var d = emptyData(g);
     if (!d) {
       setNote(sheet, state.status === "wait" ? T.topWait : state.status === "tg" ? T.topTg : T.topErr, state.status === "err");
       return;
     }
     var mine = fill(sheet.list, g, d, 10);
-    if (!d.top.length) { setNote(sheet, T.topEmpty, false); }
+    if (!d.top.length) { setNote(sheet, g === "chess" ? T.chessEmpty : T.topEmpty, false); }
     sheet.foot.textContent = T.players + int(d.players);
     if (swap) { animateSwap(sheet.list); }
     if (mine && !/is-tail/.test(mine.className) && mine.offsetTop + mine.offsetHeight > sheet.list.scrollTop + sheet.list.clientHeight) {
@@ -970,6 +1032,7 @@
   function renderAll() {
     renderCard("snake", false);
     renderCard("blocks", false);
+    renderCard("chess", false);
     if (sheet && sheet.open) { renderSheet(false); }
   }
 
@@ -978,8 +1041,8 @@
     state.leaving = true;
     haptic("light");
     btn.classList.add("is-going");
-    root.setAttribute("data-going", keyOf(g));
-    var key = keyOf(g);
+    var key = startKey(g);
+    root.setAttribute("data-going", key);
     window.setTimeout(function () {
       state.leaving = false;
       btn.classList.remove("is-going");
@@ -1049,7 +1112,7 @@
     card.appendChild(art);
     makeArt(art, g === "snake" ? drawSnake : drawBlocks, g === "snake");
     var bodyEl = el("div", "tgm-body");
-    if (info.levels) { bodyEl.appendChild(levelControl("card").wrap); }
+    if (info.levels) { bodyEl.appendChild(levelControl("card", g).wrap); }
     var box = el("div", "tgm-board");
     box.setAttribute("aria-live", "polite");
     var list = el("ol", "tgm-list");
@@ -1090,19 +1153,67 @@
   function buildChess() {
     var card = el("section", "tgm-card tgm-chess");
     card.setAttribute("aria-labelledby", "tgm-t-chess");
-    var art = el("div", "tgm-chess-art");
-    art.setAttribute("aria-hidden", "true");
+    var art = el("div", "tgm-art tgm-chess-art");
+    var from = el("span", "tgm-hl is-from");
+    from.setAttribute("aria-hidden", "true");
+    var to = el("span", "tgm-hl is-to");
+    to.setAttribute("aria-hidden", "true");
+    var chk = el("span", "tgm-hl is-check");
+    chk.setAttribute("aria-hidden", "true");
+    art.appendChild(from);
+    art.appendChild(to);
+    art.appendChild(chk);
+    var foe = el("span", "tgm-foe");
+    foe.setAttribute("aria-hidden", "true");
+    foe.appendChild(svgIcon(ICONS.chip));
+    art.appendChild(foe);
     var img = el("img", "tgm-knight");
     img.src = KNIGHT;
     img.alt = "";
     img.width = 56;
     img.height = 56;
+    img.setAttribute("aria-hidden", "true");
     art.appendChild(img);
-    card.appendChild(art);
-    var txt = el("div", "tgm-chess-txt");
+    var cap = el("div", "tgm-cap");
     var h = el("h2", "tgm-name", T.chess);
     h.id = "tgm-t-chess";
-    txt.appendChild(h);
+    cap.appendChild(h);
+    cap.appendChild(el("p", "tgm-desc", T.chessLead));
+    art.appendChild(cap);
+    card.appendChild(art);
+
+    var bodyEl = el("div", "tgm-body");
+    bodyEl.appendChild(levelControl("card", "chess").wrap);
+    var box = el("div", "tgm-board");
+    box.setAttribute("aria-live", "polite");
+    var list = el("ol", "tgm-list");
+    box.appendChild(list);
+    var noteWrap = el("div", "tgm-noteline");
+    var note = el("p", "tgm-note");
+    note.hidden = true;
+    var retry = button("tgm-retry", T.retry);
+    retry.hidden = true;
+    retry.addEventListener("click", function () { fetchTops(); });
+    noteWrap.appendChild(note);
+    noteWrap.appendChild(retry);
+    box.appendChild(noteWrap);
+    bodyEl.appendChild(box);
+    var foot = el("p", "tgm-foot");
+    foot.hidden = true;
+    bodyEl.appendChild(foot);
+    var btns = el("div", "tgm-btns");
+    var play = button("tgm-btn tgm-btn-main tgm-play");
+    play.appendChild(svgIcon(ICONS.play, "tgm-ico-play"));
+    play.appendChild(el("span", "", T.chessPlay));
+    play.addEventListener("click", function () { launch("chess", play); });
+    var top = button("tgm-btn tgm-btn-top");
+    top.appendChild(svgIcon(ICONS.cup));
+    top.appendChild(el("span", "", T.top));
+    top.setAttribute("aria-haspopup", "dialog");
+    top.addEventListener("click", function () { openSheet("chess", top); });
+    btns.appendChild(play);
+    btns.appendChild(top);
+    bodyEl.appendChild(btns);
     var p = el("p", "tgm-chess-how");
     p.appendChild(document.createTextNode(T.chessDesc + " "));
     var word = el("span", "tgm-word");
@@ -1110,8 +1221,9 @@
     word.appendChild(document.createTextNode(T.chessWord));
     word.appendChild(el("span", "tgm-q", "»"));
     p.appendChild(word);
-    txt.appendChild(p);
-    card.appendChild(txt);
+    bodyEl.appendChild(p);
+    card.appendChild(bodyEl);
+    cards.chess = { el: card, box: box, list: list, note: note, retry: retry, noteWrap: noteWrap, foot: foot, play: play, top: top };
     return card;
   }
 
@@ -1135,8 +1247,9 @@
     close.addEventListener("click", closeSheet);
     head.appendChild(close);
     card.appendChild(head);
-    var lv = levelControl("sheet");
+    var lv = levelControl("sheet", "snake");
     card.appendChild(lv.wrap);
+    var clv = levelControl("sheet", "chess");
     var bodyEl = el("div", "tgm-sheet-body");
     var list = el("ol", "tgm-list tgm-list-full");
     bodyEl.appendChild(list);
@@ -1154,7 +1267,8 @@
     card.appendChild(foot);
     var play = button("tgm-btn tgm-btn-main tgm-play");
     play.appendChild(svgIcon(ICONS.play, "tgm-ico-play"));
-    play.appendChild(el("span", "", T.play));
+    var playT = el("span", "", T.play);
+    play.appendChild(playT);
     play.addEventListener("click", function () { if (sheet.game) { launch(sheet.game, play); } });
     card.appendChild(play);
     wrap.appendChild(card);
@@ -1179,7 +1293,7 @@
         first.focus();
       }
     });
-    sheet = { el: wrap, card: card, title: title, levels: lv, list: list, note: note, retry: retry, noteWrap: noteWrap, foot: foot, play: play, close: close, open: false, game: null, opener: null };
+    sheet = { el: wrap, card: card, title: title, levels: lv, chessLevels: clv, playT: playT, list: list, note: note, retry: retry, noteWrap: noteWrap, foot: foot, play: play, close: close, open: false, game: null, opener: null };
     return wrap;
   }
 

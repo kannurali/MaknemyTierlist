@@ -226,6 +226,16 @@ const CM_COMMANDS = [
     'змейка топ'         => ['snake_top', 'игры', 0, true, false],
     'топ змейка'         => ['snake_top', 'игры', 0, true, false],
     'топ змейки'         => ['snake_top', 'игры', 0, true, false],
+    // шахматы против Stockfish (api/lib/chess_bot.php): кнопка и топ побед
+    'stockfish'          => ['site', 'игры', 0, true, false],
+    'стокфиш'            => ['site', 'игры', 0, true, false],
+    'шахматы бот'        => ['site', 'игры', 0, true, false],
+    'шахматы с ботом'    => ['site', 'игры', 0, true, false],
+    'топ стокфиш'        => ['chessbot_top', 'игры', 0, true, false],
+    'стокфиш топ'        => ['chessbot_top', 'игры', 0, true, false],
+    'топ stockfish'      => ['chessbot_top', 'игры', 0, true, false],
+    'stockfish топ'      => ['chessbot_top', 'игры', 0, true, false],
+    'шахматы бот топ'    => ['chessbot_top', 'игры', 0, true, false],
 ];
 
 const CM_PREFIXES = ['!', '.', '/'];
