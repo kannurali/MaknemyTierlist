@@ -13,6 +13,9 @@ require_once __DIR__ . '/lib/tg_game.php';
 //       Неправдоподобный итог — 422 {"error": "result"};
 //   "top" → {"ok": true, "top": [{n, name, score, lines, me}], "me":
 //       {place, best, lines} | null, "players": N}.
+// POST {"init": …, "act": "tops"} без "game" — топы всех игр сразу, для меню
+// игр (js/tg-games.js): {"ok": true, "games": {"blocks": {top, me,
+// players}, "snake": …, "snake_medium": …, "snake_hard": …}}.
 // 403 — initData не прошли проверку (или открыто не в Telegram); 404 — игры
 // нет или таблица ещё не заведена (docs/migrations/2026-11-29-tg-game-scores.sql);
 // 429 — слишком часто.
@@ -24,12 +27,19 @@ const TG_GAME_TOPS_PER_HOUR = 600;
 // Ответ на запрос мини-приложения: [код, тело]. Без глобального состояния,
 // чтобы тест звал её напрямую.
 function tg_game_api(PDO $pdo, array $body, array $auth, string $secret, int $now, callable $allow): array {
+    $uid = (int)$auth['user']['id'];
+    $act = $body['act'] ?? null;
+    if ($act === 'tops') {
+        if (!tg_game_ready($pdo)) { return [404, ['ok' => false, 'error' => 'none']]; }
+        if (!$allow('tg_game_top', (string)$uid, TG_GAME_TOPS_PER_HOUR)) { return [429, ['ok' => false, 'error' => 'rate']]; }
+        $games = [];
+        foreach (array_keys(TG_GAME_SCORED) as $g) { $games[$g] = tg_game_top($pdo, $g, $uid); }
+        return [200, ['ok' => true, 'games' => $games]];
+    }
     $game = $body['game'] ?? null;
     if (!is_string($game) || !isset(TG_GAME_SCORED[$game]) || !tg_game_ready($pdo)) {
         return [404, ['ok' => false, 'error' => 'none']];
     }
-    $uid = (int)$auth['user']['id'];
-    $act = $body['act'] ?? null;
     if ($act === 'start') {
         if (!$allow('tg_game_start', (string)$uid, TG_GAME_STARTS_PER_HOUR)) { return [429, ['ok' => false, 'error' => 'rate']]; }
         return [200, ['ok' => true, 'run' => tg_game_run($secret, $game, $uid, $now)]];

@@ -10,6 +10,9 @@
 // (TG_APP_GAMES, js/tg-snake.js): одиночная, рекорд у игрока и в общем топе
 // (api/tg_game.php); snake_medium / snake_hard — она же быстрее, уровень в
 // data-level. blocks — «Блоксы» (js/tg-blocks.js), так же с общим топом.
+// games — меню всех игр с их топами (js/tg-games.js); игра из меню
+// открывается своим ключом с from=games в адресе, и тогда кнопка «Назад»
+// Telegram в игре ведёт обратно в меню.
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
@@ -18,6 +21,7 @@ $tgGame = tg_app_kind($tgStart);
 $tgLevel = tg_app_level($tgStart);
 $tgSnake = $tgGame === 'snake';
 $tgBlocks = $tgGame === 'blocks';
+$tgMenu = $tgGame === 'menu';
 $tgGo = $tgChess || $tgGame !== '' ? '' : tg_page_path($tgStart);
 $tgMap = [];
 foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
@@ -41,13 +45,19 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
 <link rel="stylesheet" href="css/tg-snake.css?v=3" />
-<script src="js/tg-snake.js?v=4" defer></script>
+<script src="js/tg-snake.js?v=5" defer></script>
 <?php elseif ($tgBlocks): ?>
 <title>Блоксы — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
 <link rel="stylesheet" href="css/tg-blocks.css?v=2" />
-<script src="js/tg-blocks.js?v=3" defer></script>
+<script src="js/tg-blocks.js?v=4" defer></script>
+<?php elseif ($tgMenu): ?>
+<title>Игры — MAKNEMY</title>
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<base href="/" />
+<link rel="stylesheet" href="css/tg-games.css?v=1" />
+<script src="js/tg-games.js?v=1" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
@@ -71,6 +81,9 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <?php elseif ($tgBlocks): ?>
 <main class="tb" id="tb" aria-busy="true"></main>
 <noscript><p class="tb-noscript">Включите JavaScript, чтобы играть в Блоксы.</p></noscript>
+<?php elseif ($tgMenu): ?>
+<main class="tgm" id="tgm" aria-busy="true"></main>
+<noscript><p class="tgm-noscript">Включите JavaScript, чтобы открыть игры.</p></noscript>
 <?php elseif ($tgGo !== ''): ?>
 <main class="ta" id="ta" aria-busy="true"></main>
 <noscript><p class="ta-noscript">Включите JavaScript или откройте <a href="<?= htmlspecialchars(TG_PAGES_SITE . $tgGo, ENT_QUOTES, 'UTF-8') ?>">страницу на сайте</a>.</p></noscript>

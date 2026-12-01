@@ -939,12 +939,18 @@ test('разделы сайта: слова, ссылки, пути и меню 
     assert_eq('', tg_app_level('blocks'), 'у Блоксов уровней по ключу нет');
     assert_eq(['blocks'], array_values(array_filter(array_column(tg_page_commands(), 'command'), function ($c) { return $c === 'blocks'; })), '/blocks в меню');
     assert_eq('https://maknemy.com/tg-app?tgWebAppStartParam=snake', tg_page_link('', 'snake'), 'без имени бота — игра в браузере');
+    assert_eq('games', tg_page_from_text('Игры', 'MaknemyBot'));
+    assert_eq('games', tg_page_from_text('/games@MaknemyBot', 'MaknemyBot'));
+    assert_eq(null, tg_page_from_text('игры есть?', 'MaknemyBot'), 'в речи — не команда');
+    assert_eq(['menu', ''], [tg_app_kind('games'), tg_app_level('games')], 'игры — меню, а не игра');
+    assert_eq('', tg_page_path('games'), 'меню рисует само мини-приложение');
+    assert_eq('https://t.me/MaknemyBot?startapp=games', tg_page_link('MaknemyBot', 'games'));
     $log = [];
     tg_setup_webhook(tg_recorder($log), TG_TOKEN);
     $menus = array_values(array_filter($log, function ($c) { return $c[0] === 'setMyCommands'; }));
     assert_eq(3, count($menus), 'личка RU, личка EN, группы');
-    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'snake', 'blocks', 'stop'], array_column($menus[0][1]['commands'], 'command'));
-    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'snake', 'blocks'], array_column($menus[2][1]['commands'], 'command'));
+    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'games', 'snake', 'blocks', 'stop'], array_column($menus[0][1]['commands'], 'command'));
+    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'games', 'snake', 'blocks'], array_column($menus[2][1]['commands'], 'command'));
     assert_eq(['type' => 'all_group_chats'], $menus[2][1]['scope']);
 });
 
@@ -994,6 +1000,17 @@ test('мини-приложение: ключ раздела — переход 
     assert_eq('/tg-app?tgWebAppStartParam=blocks', $map['blocks'] ?? null, 'ключ Блоксов только в initData — перезагрузка с ключом');
     foreach (['js/tg-blocks.js', 'css/tg-blocks.css'] as $f) {
         assert_true(is_file(__DIR__ . '/../public_html/' . $f), "$f на месте");
+    }
+    $gm = $render(['tgWebAppStartParam' => 'games']);
+    assert_true(strpos($gm, 'js/tg-games.js') !== false && strpos($gm, 'css/tg-games.css') !== false, 'меню игр');
+    assert_true(strpos($gm, '<main class="tgm" id="tgm"') !== false);
+    assert_eq([false, false, false, false, false], [strpos($gm, 'js/tg-open.js'), strpos($gm, 'js/tg-app.js'), strpos($gm, 'js/tg-snake.js'), strpos($gm, 'js/tg-blocks.js'), strpos($gm, 'js/tg-chess.js')]);
+    assert_eq('/tg-app?tgWebAppStartParam=games', $map['games'] ?? null, 'ключ меню только в initData — перезагрузка с ключом');
+    foreach (['js/tg-games.js', 'css/tg-games.css'] as $f) {
+        assert_true(is_file(__DIR__ . '/../public_html/' . $f), "$f на месте");
+    }
+    foreach (['js/tg-snake.js', 'js/tg-blocks.js'] as $f) {
+        assert_true(strpos(file_get_contents(__DIR__ . '/../public_html/' . $f), '"/tg-app?tgWebAppStartParam=games"') !== false, "$f: «Назад» ведёт в меню игр");
     }
     assert_true(strpos($open, '"/tg-app?"') !== false, 'tg-open.js не уводит игру на сайт');
 });

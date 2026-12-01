@@ -480,6 +480,29 @@ test('«блоксы» — кнопка игры, раздел «игры», «�
     assert_eq(cm_t('cmd_off'), cm_last_text($log), 'игры выключены');
 });
 
+test('«игры» — кнопка в меню всех игр, «дк игры» по-прежнему настраивает раздел', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    rt_run($pdo, cm_gmsg(7, 'Игры'), $log);
+    rt_run($pdo, cm_gmsg(7, '/games'), $log);
+    $calls = cm_calls($log, 'sendMessage');
+    assert_eq(2, count($calls));
+    assert_eq(TG_PAGES['games'][1], $calls[0][1]['text']);
+    $want = [[['text' => 'Открыть игры', 'url' => 'https://t.me/' . CM_BOT . '?startapp=games']]];
+    assert_eq($want, $calls[0][1]['reply_markup']['inline_keyboard']);
+    assert_eq($want, $calls[1][1]['reply_markup']['inline_keyboard']);
+    rt_run($pdo, cm_gmsg(7, 'игры скучные'), $log);
+    assert_eq(2, count(cm_calls($log, 'sendMessage')), 'в речи молчим');
+    assert_eq(true, strpos(cm_plain(cm_help_text()), 'игры — все игры и их топ') !== false, 'в помощи');
+    cm_do(cm_ctx_for($pdo, $log, CM_OWNER), 'дк игры 6');
+    assert_eq(true, strpos(cm_last_text($log), 'игры') !== false, '«дк игры 6» — настройка раздела, а не кнопка');
+    $n = count(cm_calls($log, 'sendMessage'));
+    rt_run($pdo, cm_gmsg(7, '/игры'), $log);
+    assert_eq(cm_t('cmd_off'), cm_last_text($log), 'игры выключены');
+    rt_run($pdo, cm_gmsg(7, 'игры'), $log);
+    assert_eq($n + 1, count(cm_calls($log, 'sendMessage')), 'без префикса — молча');
+});
+
 test('слова разделов у чат-менеджера и у лички — одни и те же', function () {
     $cm = [];
     foreach (CM_COMMANDS as $phrase => $def) {
