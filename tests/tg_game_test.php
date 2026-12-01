@@ -245,4 +245,26 @@ test('«змейка топ» в чате: три уровня по пять, к
     assert_eq(TG_PAGES['snake'][1], end($p)[1]['text'], '«змейка» по-прежнему кнопка игры');
 });
 
+test('меню игр: «tops» — топы всех игр одним запросом, без игры в теле', function () {
+    $pdo = tgg_pdo();
+    tgg_play($pdo, 7, tgg_r(1500, 12, 40), 120);
+    [, $s] = tgg_call($pdo, ['act' => 'start', 'game' => 'snake_medium'], 8);
+    tgg_call($pdo, ['act' => 'end', 'game' => 'snake_medium', 'run' => $s['run'], 'score' => 9, 'steps' => 90], 8, TGG_NOW + 60);
+    $allowed = [];
+    $allow = function (string $bucket) use (&$allowed) { $allowed[] = $bucket; return true; };
+    [$c, $out] = tg_game_api($pdo, ['act' => 'tops'], tgg_auth(8), TGG_SECRET, TGG_NOW + 100, $allow);
+    assert_eq(200, $c);
+    assert_eq(['tg_game_top'], $allowed, 'один запрос — одна отметка в лимите топов');
+    assert_eq(array_keys(TG_GAME_SCORED), array_keys($out['games']));
+    assert_eq([['n' => 1, 'name' => 'Игрок 7', 'score' => 1500, 'lines' => 12, 'me' => false]], $out['games']['blocks']['top']);
+    assert_eq(null, $out['games']['blocks']['me'], '8-й в Блоксы не играл');
+    assert_eq(['place' => 1, 'best' => 9, 'lines' => 0], $out['games']['snake_medium']['me']);
+    assert_eq([[], 0], [$out['games']['snake_hard']['top'], $out['games']['snake_hard']['players']]);
+    $no = function () { return false; };
+    assert_eq(429, tg_game_api($pdo, ['act' => 'tops'], tgg_auth(8), TGG_SECRET, TGG_NOW, $no)[0], 'лимит');
+    $yes = function () { return true; };
+    assert_eq(404, tg_game_api(test_db(), ['act' => 'tops'], tgg_auth(8), TGG_SECRET, TGG_NOW, $yes)[0], 'таблицы нет');
+    assert_eq(404, tg_game_api($pdo, ['act' => 'top'], tgg_auth(8), TGG_SECRET, TGG_NOW, $yes)[0], 'топ одной игры — по-прежнему с игрой');
+});
+
 run_tests();

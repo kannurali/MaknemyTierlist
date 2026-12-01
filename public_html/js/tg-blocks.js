@@ -132,6 +132,7 @@
     for (var h = 0; q && h < HOOKS.length; h++) { if (q.has(HOOKS[h])) { hooked = true; } }
     return {
       hooked: hooked,
+      menu: !!(q && q.get("from") === "games"),
       seq: seq,
       slow: num("slow", 1, 0.02, 4),
       speed: num("speed", 0, 0.05, 60),
@@ -2148,6 +2149,14 @@
     if (typeof tg.onEvent === "function") {
       call(function () { tg.onEvent("themeChanged", scheme); });
       call(function () { tg.onEvent("deactivated", pause); });
+    }
+    if (params.menu && ver("6.1") && tg.BackButton) {
+      call(function () {
+        tg.BackButton.onClick(function () {
+          window.location.replace("/tg-app?tgWebAppStartParam=games" + window.location.hash);
+        });
+      });
+      call(function () { tg.BackButton.show(); });
     }
   }
 
