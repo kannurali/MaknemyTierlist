@@ -559,11 +559,29 @@ Options -Indexes
 # загрузится и мини-приложение не заработает. Откат — выключить
 # мини-приложение в @BotFather: кнопка под постом сама станет прежней
 # кнопкой бота при следующей правке поста.
+#   script-src 'wasm-unsafe-eval' — шахматы против Stockfish (просьба
+#     владельца 01.12.2026): движок — WebAssembly в Web Worker. Разрешает
+#     только компиляцию wasm, не eval для JavaScript.
 <IfModule mod_headers.c>
   <FilesMatch "^tg-app\.php$">
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' https://maknemy.com https://t.me data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://web.telegram.org"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https://maknemy.com https://t.me data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://web.telegram.org"
     Header always unset X-Frame-Options
   </FilesMatch>
+</IfModule>
+
+# Движок Stockfish (js/stockfish-*.js) работает в Web Worker, а воркер
+# живёт по CSP своего ответа, а не страницы. Под общей политикой сайта
+# WebAssembly.instantiate в нём запрещён — отсюда своя политика: свои
+# скрипты, wasm и fetch своего .wasm. Лицензия движка — GPLv3, текст и
+# ссылки на исходники в /licenses/stockfish/.
+<IfModule mod_headers.c>
+  <FilesMatch "^stockfish-[0-9a-z-]+\.js$">
+    Header always set Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/wasm .wasm
 </IfModule>
 
 # index.html carries the ?v= numbers for app.js and styles.css, so a stale
@@ -616,8 +634,12 @@ Options -Indexes
 #
 # Откат версии тоже поднимает номер: git revert возвращает старый ?v=, а под
 # ним у части посетителей уже лежит новое содержимое.
+#
+# .wasm — та же история: движок Stockfish грузит js/stockfish-*.wasm?v=N
+# (адрес передаётся воркеру после #), 1,8 МБ — без годового кеша каждая
+# партия качала бы его заново.
 <IfModule mod_headers.c>
-  <FilesMatch "\.(js|css)$">
+  <FilesMatch "\.(js|css|wasm)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 </IfModule>

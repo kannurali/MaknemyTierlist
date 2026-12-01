@@ -325,6 +325,26 @@ function cm_cmd_snake_top(array $ctx, array $cmd): void {
     cm_reply($ctx, $text, false, ['buttons' => $buttons]);
 }
 
+// «топ стокфиш»: победы над Stockfish — по пять лучших на каждой полосе силы
+// бота (CHESS_BOT_BANDS). Пустые полосы не показываем. Кнопка — в игру.
+function cm_cmd_chessbot_top(array $ctx, array $cmd): void {
+    $pdo = $ctx['pdo'];
+    if (!tg_game_ready($pdo)) {
+        cm_reply($ctx, cm_t('not_ready2'));
+        return;
+    }
+    $parts = [];
+    foreach (CHESS_BOT_BANDS as $game => [$lo, $hi, $name]) {
+        $lines = [];
+        foreach (tg_game_top($pdo, $game, 0, 5)['top'] as $r) {
+            $lines[] = cm_t('chessbot_top_line', ['n' => $r['n'], 'name' => $r['name'], 'wins' => $r['score'], 'elo' => $r['lines']]);
+        }
+        if ($lines) { $parts[] = cm_t('chessbot_top_band', ['name' => $name, 'lo' => $lo, 'hi' => $hi]) . "\n" . implode("\n", $lines); }
+    }
+    $text = $parts ? cm_t('chessbot_top_head') . "\n\n" . implode("\n\n", $parts) : cm_t('chessbot_top_empty');
+    cm_reply($ctx, $text, false, ['buttons' => [[['text' => TG_PAGES['chessbot'][2], 'url' => tg_page_link((string)$ctx['bot'], 'chessbot')]]]]);
+}
+
 // Строки топа игры: «1. Вася — 12 340». Имя — как есть, текстом.
 function cm_tg_game_lines(array $top): array {
     $lines = [];

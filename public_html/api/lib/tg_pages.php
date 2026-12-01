@@ -36,6 +36,11 @@
 // (js/tg-games.js) со списком игр и общим топом каждой; из меню игра
 // открывается своим ключом. Ключ games — тоже TG_APP_GAMES, вид menu: меню
 // рисует сам tg-app.php, перехода на сайт нет.
+//
+// Шахматы против Stockfish (просьба владельца 01.12.2026): ключ chessbot —
+// та же доска js/tg-chess.js, но соперник — движок в браузере, силу и цвет
+// игрок выбирает перед партией (api/lib/chess_bot.php). Слова — «шахматы
+// бот», «stockfish»; в меню команд бота — /stockfish.
 
 // ключ startapp => [путь на сайте, текст сообщения, надпись кнопки]
 const TG_PAGES = [
@@ -50,6 +55,7 @@ const TG_PAGES = [
     'snake_hard'   => ['/tg-app?tgWebAppStartParam=snake_hard', '🐍 Змейка, сложный уровень — самая быстрая змейка. Собирай фрукты и не врезайся.', 'Играть: сложный'],
     'blocks'       => ['/tg-app?tgWebAppStartParam=blocks', '🍉 Блоксы — складывай падающие фигуры из фруктов в ровные линии, пока поле не заполнилось.', 'Играть в Блоксы'],
     'games'        => ['/tg-app?tgWebAppStartParam=games', '🎮 Игры Maknemy — змейка и Блоксы прямо в Telegram. В каждой игре — общий топ игроков.', 'Открыть игры'],
+    'chessbot'     => ['/tg-app?tgWebAppStartParam=chessbot', '♟ Шахматы против Stockfish — выбери силу бота от 1320 до 3190 Elo и цвет фигур. Победы попадают в общий топ.', 'Играть со Stockfish'],
 ];
 
 // Ключи-игры => [игра, уровень]: мини-приложение показывает их само, без
@@ -61,6 +67,7 @@ const TG_APP_GAMES = [
     'snake_hard'   => ['snake', 'hard'],
     'blocks'       => ['blocks', ''],
     'games'        => ['menu', ''],
+    'chessbot'     => ['chessbot', ''],
 ];
 
 // Слово команды (нижний регистр, «е» вместо «ё») => ключ. Латинские — они же
@@ -98,6 +105,10 @@ const TG_PAGE_WORDS = [
     'блоксы'         => 'blocks',
     'блокс'          => 'blocks',
     'blocks'         => 'blocks',
+    'stockfish'      => 'chessbot',
+    'стокфиш'        => 'chessbot',
+    'шахматы бот'    => 'chessbot',
+    'шахматы с ботом' => 'chessbot',
 ];
 
 const TG_PAGES_SITE = 'https://maknemy.com';

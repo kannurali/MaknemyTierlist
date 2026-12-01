@@ -16,8 +16,9 @@
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
-$tgChess = preg_match('/^ch[1-9][0-9]{0,9}\z/', $tgStart) === 1;
 $tgGame = tg_app_kind($tgStart);
+$tgBot = $tgGame === 'chessbot';
+$tgChess = $tgBot || preg_match('/^ch[1-9][0-9]{0,9}\z/', $tgStart) === 1;
 $tgLevel = tg_app_level($tgStart);
 $tgSnake = $tgGame === 'snake';
 $tgBlocks = $tgGame === 'blocks';
@@ -35,11 +36,11 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <meta name="color-scheme" content="dark light" />
 <meta name="format-detection" content="telephone=no" />
 <?php if ($tgChess): ?>
-<title>Шахматы — MAKNEMY</title>
+<title><?= $tgBot ? 'Шахматы со Stockfish' : 'Шахматы' ?> — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-chess.css?v=4" />
-<script src="js/tg-chess.js?v=6" defer></script>
+<link rel="stylesheet" href="css/tg-chess.css?v=5" />
+<script src="js/tg-chess.js?v=7" defer></script>
 <?php elseif ($tgSnake): ?>
 <title>Змейка — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
@@ -56,8 +57,8 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title>Игры — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-games.css?v=1" />
-<script src="js/tg-games.js?v=1" defer></script>
+<link rel="stylesheet" href="css/tg-games.css?v=2" />
+<script src="js/tg-games.js?v=2" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
@@ -73,7 +74,7 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 </head>
 <body>
 <?php if ($tgChess): ?>
-<main class="tc" id="tc" aria-busy="true"></main>
+<main class="tc" id="tc"<?= $tgBot ? ' data-mode="bot"' : '' ?> aria-busy="true"></main>
 <noscript><p class="tc-noscript">Включите JavaScript, чтобы играть в шахматы.</p></noscript>
 <?php elseif ($tgSnake): ?>
 <main class="ts" id="ts" data-level="<?= htmlspecialchars($tgLevel, ENT_QUOTES, 'UTF-8') ?>" aria-busy="true"></main>

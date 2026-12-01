@@ -156,7 +156,7 @@ if (want.has('data')) {
   check('data: aria-busy cleared', await p.locator('#tgm').getAttribute('aria-busy') === 'false');
   check('data: three cards (snake, blocks, chess)', await count(p, '.tgm-card') === 3 && await count(p, '.tgm-snake') === 1 && await count(p, '.tgm-blocks') === 1 && await count(p, '.tgm-chess') === 1);
   check('data: dark scheme', await p.evaluate(() => document.documentElement.getAttribute('data-scheme')) === 'dark');
-  check('data: chess has no Play and no top', await count(p, '.tgm-chess button') === 0 && (await txt(p, '.tgm-chess-how')).includes('ответь на его сообщение словом') && (await txt(p, '.tgm-word')) === '«шахматы»');
+  check('data: chess plays Stockfish and keeps the friend hint', await count(p, '.tgm-chess .tgm-play') === 1 && (await txt(p, '.tgm-chess-how')).includes('ответь на его сообщение словом') && (await txt(p, '.tgm-word')) === '«шахматы»');
   check('data: snake easy preview = top 3 + gap + my row 27', await count(p, '.tgm-snake .tgm-row') === 4 && await count(p, '.tgm-snake .tgm-gap') === 1 && (await txt(p, '.tgm-snake .tgm-row.is-me .tgm-n')) === '27' && (await txt(p, '.tgm-snake .tgm-row.is-me .tgm-who')) === 'Тест Игрок');
   check('data: snake medal classes on 1-3', await count(p, '.tgm-snake .tgm-row.is-p1') === 1 && await count(p, '.tgm-snake .tgm-row.is-p2') === 1 && await count(p, '.tgm-snake .tgm-row.is-p3') === 1);
   check('data: long name cut with ellipsis', await p.locator('.tgm-snake .tgm-row.is-p1 .tgm-who').evaluate(n => n.scrollWidth > n.clientWidth && getComputedStyle(n).textOverflow === 'ellipsis'));
@@ -370,10 +370,12 @@ if (want.has('widths')) {
 
 if (want.has('motion')) {
   const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
-  const a = await p.locator('.tgm-snake .tgm-canvas').screenshot();
+  await p.waitForLoadState('networkidle');
+  const pixels = () => p.locator('.tgm-snake .tgm-canvas').evaluate(c => c.toDataURL());
+  const a = await pixels();
   await p.waitForTimeout(700);
-  const bb = await p.locator('.tgm-snake .tgm-canvas').screenshot();
-  check('reduced motion: snake art stays still', Buffer.compare(a, bb) === 0);
+  const bb = await pixels();
+  check('reduced motion: snake art stays still', a === bb);
   await clean(p, errs, 'motion reduce');
   await ctx.close();
   const r2 = await open({ viewport: { width: 390, height: 844 } });

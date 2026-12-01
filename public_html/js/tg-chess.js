@@ -17,6 +17,28 @@
   var NAME = { k: "король", q: "ферзь", r: "ладья", b: "слон", n: "конь", p: "пешка" };
   var FEM = { r: true, p: true };
   var AVA = ["#81b64c", "#3d9bd1", "#5a3df0", "#d6338a", "#e0730c", "#1f9e95"];
+  var BOT = root.getAttribute("data-mode") === "bot";
+  var BOT_API = "api/chess_bot.php";
+  var TOP_API = "api/tg_game.php";
+  var ENGINE = "js/stockfish-19-lite-single.js?v=1#" + encodeURIComponent("/js/stockfish-19-lite-single.wasm?v=1");
+  var CREDIT = "/licenses/stockfish/README.txt";
+  var BOT_KEY = "tc-bot";
+  var ENGINE_WAIT = 25000;
+  var ELO = { min: 1320, max: 3190, step: 10, def: 1500 };
+  var BANDS = [
+    { n: 1, key: "chessbot_1", lo: 1320, hi: 1599, name: "Новичок", say: "Сыграем спокойно, я только учусь." },
+    { n: 2, key: "chessbot_2", lo: 1600, hi: 1999, name: "Любитель", say: "Кое-что умею. Будь внимательнее." },
+    { n: 3, key: "chessbot_3", lo: 2000, hi: 2399, name: "Сильный", say: "Зевнёшь фигуру — заберу." },
+    { n: 4, key: "chessbot_4", lo: 2400, hi: 3190, name: "Мастер", say: "Ошибок я не прощаю." }
+  ];
+  var WHY = {
+    stalemate: "Пат",
+    material: "Недостаточно фигур для мата",
+    repeat: "Троекратное повторение",
+    fifty: "Правило 50 ходов",
+    agreed: "Ничья по согласию",
+    time: "Время вышло, а поставить мат уже нечем"
+  };
 
   var PIECES = {
     K: ["M51 14.2Q50.5 13.6 50 13.6Q49.5 13.6 49.1 14Q48.6 14.3 48.1 18.2L48.1 18.2Q44.1 18.2 43.7 18.4Q43.2 18.6 43 18.9Q42.7 19.2 42.7 20.5L42.7 20.5Q43.9 21.5 46 21.5Q48.1 21.5 48.2 21.6Q48.3 21.7 48.3 27.4L48.3 27.4Q45 29.3 43.6 31Q42.2 32.8 41.5 34.5Q40.9 36.3 41 41.6L41 41.6Q36 38.7 33.9 37.9Q31.9 37.1 29.3 36.7Q26.7 36.3 24.3 36.6Q21.9 36.8 19.8 37.7Q17.7 38.7 15.9 40.2Q14.2 41.7 13.4 42.9Q12.6 44 11.9 45.4Q11.2 46.8 10.7 48.9Q10.2 51 10.2 52.3Q10.2 53.6 10.4 54.8Q10.6 55.9 11.1 57.2Q11.6 58.5 12.3 59.8Q13.1 61.2 15.3 63.6Q17.4 66 23.1 70.3L23.1 70.3Q23.1 86.4 23.3 86.8Q23.4 87.1 23.9 87.6Q24.4 88 26.1 88.9Q27.9 89.8 30.4 90.8Q32.9 91.7 36 92.4Q39.1 93.2 42.1 93.5Q45.1 93.8 48.9 93.8Q52.6 93.8 57 93.2Q61.3 92.6 64.9 91.5Q68.4 90.4 71.2 89Q73.9 87.6 74.3 86.9Q74.6 86.3 74.5 71.4L74.5 71.4Q81.2 66.7 83.3 64.5Q85.5 62.4 86.3 61.2Q87.1 60.1 87.9 58.6Q88.7 57.1 89 56.2Q89.3 55.2 89.5 53.9Q89.7 52.5 89.5 50.5Q89.3 48.5 88.8 47.2Q88.4 45.9 87.7 44.9Q87.1 43.9 85.5 42.1Q83.8 40.4 82.7 39.5Q81.5 38.7 80.1 38.1Q78.7 37.4 76.9 37Q75.2 36.5 72.3 36.5Q69.4 36.5 66.5 37.3Q63.6 38.1 59.2 40.4L59.2 40.4Q59 35.7 58.2 33.9Q57.4 32.1 56.3 30.8Q55.2 29.5 51.7 27.4L51.7 27.4L51.7 21.7Q52.1 21.5 54.1 21.5Q56.2 21.5 56.7 21.1Q57.2 20.7 57.3 19.4L57.3 19.4Q56.3 18.3 54.1 18.2Q51.9 18.2 51.8 18.1Q51.7 18 51.7 16.3Q51.6 14.7 51 14.2z", "M51 14.2Q50.5 13.6 50 13.6Q49.5 13.6 49.1 14Q48.6 14.3 48.1 18.2L48.1 18.2Q44.1 18.2 43.7 18.4Q43.2 18.6 43 18.9Q42.7 19.2 42.7 20.5L42.7 20.5Q43.9 21.5 46 21.5Q48.1 21.5 48.2 21.6Q48.3 21.7 48.3 27.4L48.3 27.4Q45 29.3 43.6 31Q42.2 32.8 41.5 34.5Q40.9 36.3 41 41.6L41 41.6Q36 38.7 33.9 37.9Q31.9 37.1 29.3 36.7Q26.7 36.3 24.3 36.6Q21.9 36.8 19.8 37.7Q17.7 38.7 15.9 40.2Q14.2 41.7 13.4 42.9Q12.6 44 11.9 45.4Q11.2 46.8 10.7 48.9Q10.2 51 10.2 52.3Q10.2 53.6 10.4 54.8Q10.6 55.9 11.1 57.2Q11.6 58.5 12.3 59.8Q13.1 61.2 15.3 63.6Q17.4 66 23.1 70.3L23.1 70.3Q23.1 86.4 23.3 86.8Q23.4 87.1 23.9 87.6Q24.4 88 26.1 88.9Q27.9 89.8 30.4 90.8Q32.9 91.7 36 92.4Q39.1 93.2 42.1 93.5Q45.1 93.8 48.9 93.8Q52.6 93.8 57 93.2Q61.3 92.6 64.9 91.5Q68.4 90.4 71.2 89Q73.9 87.6 74.3 86.9Q74.6 86.3 74.5 71.4L74.5 71.4Q81.2 66.7 83.3 64.5Q85.5 62.4 86.3 61.2Q87.1 60.1 87.9 58.6Q88.7 57.1 89 56.2Q89.3 55.2 89.5 53.9Q89.7 52.5 89.5 50.5Q89.3 48.5 88.8 47.2Q88.4 45.9 87.7 44.9Q87.1 43.9 85.5 42.1Q83.8 40.4 82.7 39.5Q81.5 38.7 80.1 38.1Q78.7 37.4 76.9 37Q75.2 36.5 72.3 36.5Q69.4 36.5 66.5 37.3Q63.6 38.1 59.2 40.4L59.2 40.4Q59 35.7 58.2 33.9Q57.4 32.1 56.3 30.8Q55.2 29.5 51.7 27.4L51.7 27.4L51.7 21.7Q52.1 21.5 54.1 21.5Q56.2 21.5 56.7 21.1Q57.2 20.7 57.3 19.4L57.3 19.4Q56.3 18.3 54.1 18.2Q51.9 18.2 51.8 18.1Q51.7 18 51.7 16.3Q51.6 14.7 51 14.2zM28.8 86.3Q33.3 84.7 36.3 84Q39.3 83.4 42.4 83.1Q45.5 82.8 47.6 82.8Q49.8 82.7 52.6 82.9Q55.4 83 58.5 83.5Q61.5 84 63.9 84.6Q66.3 85.2 69 86.4L69 86.4Q65.4 88 62.4 88.8Q59.4 89.6 55.8 90.1Q52.1 90.5 48.9 90.5Q45.7 90.5 42.9 90.2Q40 89.9 37.8 89.4Q35.6 89 33.2 88.2Q30.7 87.4 28.8 86.3zM26.5 81.3Q26.5 79.5 26.6 79.3Q26.8 79.1 29.2 78.1Q31.6 77.2 35.7 76.2Q39.9 75.3 42.7 75Q45.6 74.8 50.4 74.9Q55.2 75 59.6 75.8Q64 76.6 67.5 77.8Q71 79.1 71.1 79.3Q71.2 79.6 71.2 83.2L71.2 83.2L70.8 83.4Q65.8 81.6 62.4 80.8Q59 80.1 56 79.8Q53 79.5 49.7 79.4Q46.3 79.4 44 79.6Q41.7 79.7 38.7 80.2Q35.7 80.6 33.3 81.3Q30.9 81.9 26.8 83.4L26.8 83.4Q26.5 83.2 26.5 81.3zM26.6 73.4Q26.5 71.5 26.7 71.2Q26.9 71 29.3 70.1Q31.6 69.1 35.6 68.3Q39.5 67.4 43.1 67.1Q46.6 66.8 50.8 66.9Q55.1 67 59.5 67.8Q64 68.5 67.4 69.8Q70.9 71.1 71.1 71.3Q71.2 71.5 71.2 75.2L71.2 75.2Q70.8 75.4 68.3 74.5Q65.7 73.5 62.3 72.8Q58.9 72.1 55.8 71.8Q52.7 71.5 49.9 71.4Q47.1 71.4 44.5 71.5Q41.9 71.7 38.8 72.2Q35.8 72.6 33.4 73.2Q30.9 73.9 26.7 75.4zM84.4 46Q85.3 47.2 85.7 48.6Q86.2 50.1 86.2 51.6Q86.3 53.2 86 54.4Q85.7 55.6 85.2 56.6Q84.7 57.6 83.6 59.2Q82.4 60.8 81.1 62.1Q79.9 63.4 78.2 64.7Q76.5 66.1 72.9 68.3L72.9 68.3Q68.6 66.4 65.9 65.7Q63.3 64.9 51.7 63.3L51.7 63.3Q51.7 55.6 52.8 53.2Q53.9 50.9 55.1 49.3Q56.3 47.6 57.1 46.7Q58 45.8 59.6 44.5Q61.1 43.3 62.9 42.3Q64.6 41.4 67.3 40.6Q70 39.8 71.8 39.8Q73.7 39.7 74.9 39.9Q76.1 40.1 77.1 40.5Q78.2 40.8 79.7 41.7Q81.2 42.6 82.3 43.7Q83.5 44.8 84.4 46zM14.1 48.9Q14.6 47.6 15.4 46.1Q16.2 44.7 17.1 43.6Q18 42.6 18.9 42Q19.7 41.4 21.1 40.7Q22.5 40.1 23.7 39.9Q24.8 39.7 26.6 39.8Q28.4 39.8 29.8 40.1Q31.2 40.4 32.8 41Q34.4 41.7 35.8 42.4Q37.3 43.2 39.1 44.6Q41 46 42.4 47.4Q43.7 48.8 44.9 50.3Q46.1 51.9 47.2 53.7Q48.3 55.6 48.3 63.2L48.3 63.2Q48 63.4 45.1 63.5Q42.1 63.7 38.8 64.2Q35.5 64.7 33.2 65.2Q31 65.8 25.8 67.7L25.8 67.7Q22.1 65.4 20.7 64.2Q19.2 63 18 61.7Q16.7 60.4 15.8 59Q14.9 57.6 14.4 56.5Q14 55.3 13.8 54.2Q13.6 53 13.6 51.6Q13.7 50.2 14.1 48.9zM49.2 30.9Q50.2 30.7 51.4 31.1Q52.5 31.6 53.5 32.7Q54.5 33.8 55.1 35.1Q55.7 36.3 55.8 37.8Q55.9 39.3 55.3 41.8Q54.8 44.2 53.6 45.7Q52.3 47.1 49.8 51.2L49.8 51.2Q45.8 45.9 45.1 43.8Q44.5 41.7 44.3 39.7Q44.1 37.6 44.5 36.3Q44.8 35 45.8 33.7Q46.7 32.3 47.4 31.7Q48.1 31.2 49.2 30.9z"],
@@ -97,6 +119,36 @@
     sndOff: "Включить звук"
   };
 
+  var B = {
+    name: "Stockfish",
+    strength: "Сила бота",
+    color: "Цвет фигур",
+    white: "Белые",
+    random: "Случайно",
+    black: "Чёрные",
+    start: "Начать партию",
+    credit: "Stockfish 19 · GPLv3",
+    max: "Максимум",
+    maxSay: "Никаких поблажек. Удачи.",
+    you: "Вы",
+    think: "думает",
+    load: "загрузка",
+    thinking: "Stockfish думает…",
+    loading: "Загружаем Stockfish…",
+    loadNote: "1,8 МБ — качаются только в первый раз",
+    newGame: "Новая партия",
+    board: "Доска",
+    errTitle: "Stockfish не запустился",
+    errSub: "Проверьте интернет и попробуйте ещё раз. Для игры с ботом нужен iOS 16 или новее либо свежий Android.",
+    retry: "Попробовать снова",
+    toSetup: "К настройкам",
+    topWait: "Засчитываем победу…",
+    topTg: "Общий топ — в Telegram",
+    topNo: "Эта победа в топ не попала",
+    topErr: "Не удалось засчитать победу",
+    topRetry: "Повторить"
+  };
+
   var gameId = 0;
   var st = null;
   var view = null;
@@ -131,6 +183,7 @@
   var sounded = -1;
   var live = false;
   var lowSaid = false;
+  var bot = { elo: ELO.def, max: false, color: "w", me: "w", game: null, eng: null, rev: 0, gen: 0, fails: 0, run: null, runGen: 0, top: null };
   try { snd.off = window.localStorage.getItem("tc-snd") === "0"; } catch (e) {}
 
   function call(fn) {
@@ -669,7 +722,7 @@
 
   function skeleton() {
     clear(root);
-    root.className = "tc";
+    root.className = BOT ? "tc is-bot" : "tc";
     var game = el("div", "tc-game is-skel");
     game.setAttribute("aria-hidden", "true");
     var col = el("div", "tc-col");
@@ -721,7 +774,21 @@
     b.clock.setAttribute("role", "timer");
     b.root.appendChild(b.ava);
     b.root.appendChild(b.who);
-    b.root.appendChild(b.clock);
+    if (BOT) {
+      b.think = el("div", "tc-think");
+      b.think.hidden = true;
+      b.thinkT = el("span", "tc-think-t");
+      var dots = el("span", "tc-think-dots");
+      dots.setAttribute("aria-hidden", "true");
+      dots.appendChild(el("i", ""));
+      dots.appendChild(el("i", ""));
+      dots.appendChild(el("i", ""));
+      b.think.appendChild(dots);
+      b.think.appendChild(b.thinkT);
+      b.root.appendChild(b.think);
+    } else {
+      b.root.appendChild(b.clock);
+    }
     b.side = "";
     b.photo = "";
     return b;
@@ -729,7 +796,7 @@
 
   function buildGame() {
     clear(root);
-    root.className = "tc";
+    root.className = BOT ? "tc is-bot" : "tc";
     root.setAttribute("aria-busy", "false");
     ui = {};
     var game = el("div", "tc-game");
@@ -996,7 +1063,7 @@
     tick();
     if (oppMoved) { haptic("impact", "medium"); }
     if (s.status === "done") { finish(); }
-    else if (!tickTimer) { tickTimer = setInterval(tick, 100); }
+    else if (!tickTimer && !BOT) { tickTimer = setInterval(tick, 100); }
     live = true;
   }
 
@@ -1019,6 +1086,7 @@
     var topSide = orient === "w" ? "b" : "w";
     fillBar(ui.top, topSide);
     fillBar(ui.bottom, orient);
+    if (BOT) { botBars(); }
   }
 
   function fillBar(bar, side) {
@@ -1080,7 +1148,7 @@
   }
 
   function tick() {
-    if (!st || !ui) { return; }
+    if (!st || !ui || BOT) { return; }
     var on = st.status === "on";
     [ui.top, ui.bottom].forEach(function (bar) {
       var side = bar.side;
@@ -1125,6 +1193,7 @@
     var s = st, me = s.me === "w" || s.me === "b" ? s.me : null;
     var win = s.winner === "w" || s.winner === "b" ? s.winner : null;
     var o = { kind: "draw", title: "Ничья", sub: "", name: "", win: win };
+    if (BOT) { return botOutcome(o); }
     if (s.result === "abort" || s.reason === "abort") {
       o.kind = "abort";
       o.title = "Партия отменена";
@@ -1149,15 +1218,7 @@
       } else { o.sub = "Партия окончена"; }
       return o;
     }
-    var why = {
-      stalemate: "Пат",
-      material: "Недостаточно фигур для мата",
-      repeat: "Троекратное повторение",
-      fifty: "Правило 50 ходов",
-      agreed: "Ничья по согласию",
-      time: "Время вышло, а поставить мат уже нечем"
-    };
-    o.sub = why[s.reason] || "Партия окончена";
+    o.sub = WHY[s.reason] || "Партия окончена";
     return o;
   }
 
@@ -1174,7 +1235,17 @@
       turn = "";
     } else {
       var f = firstInfo();
-      if (f) {
+      if (BOT) {
+        var wait = engWaiting();
+        if (turn === bot.me) {
+          text = v.check ? T.myCheck : sanCount(s) ? T.myTurn : T.firstMe;
+          mode = v.check ? "is-mine is-check" : "is-mine";
+        } else {
+          text = wait ? B.loading : B.thinking;
+          note = wait ? B.loadNote : "";
+          mode = "is-think";
+        }
+      } else if (f) {
         text = me === f.side ? T.firstMe : me ? T.firstOpp : (f.side === "w" ? T.firstW : T.firstB);
         mode = me === f.side ? "is-mine" : "";
       } else if (me) {
@@ -1258,6 +1329,10 @@
     clear(ui.actions);
     ui.actions.className = "tc-actions";
     ui.side.classList.remove("is-offer");
+    if (BOT) {
+      botActions();
+      return;
+    }
     if (st.status === "done") {
       var r = btn("tc-btn", T.result);
       r.addEventListener("click", function () { showEnd(false); });
@@ -1356,6 +1431,10 @@
   }
 
   function act(name) {
+    if (BOT) {
+      if (name === "resign") { botResign(); }
+      return;
+    }
     if (busyAct || !st || st.status !== "on") { return; }
     busyAct = name;
     renderActions();
@@ -1418,6 +1497,7 @@
     targets = null;
     paint();
     tick();
+    if (BOT) { botOver(); }
     if (!endShown) {
       endShown = true;
       var o = outcome();
@@ -1456,15 +1536,22 @@
     card.appendChild(h);
     if (o.name) { card.appendChild(el("p", "tc-card-name", o.name)); }
     if (o.sub) { card.appendChild(el("p", "tc-card-sub", o.sub)); }
+    if (BOT) {
+      ui.endTop = el("div", "tc-card-top");
+      ui.endTop.setAttribute("role", "status");
+      fillTop();
+      card.appendChild(ui.endTop);
+    }
     var row = el("div", "tc-card-btns");
-    var look = btn("tc-btn is-ghost", T.look);
+    var look = btn("tc-btn is-ghost", BOT ? B.board : T.look);
+    if (BOT) { look.setAttribute("aria-label", T.look); }
     look.addEventListener("click", function () {
       hideEnd();
       var r = ui.actions.querySelector("button");
       if (r) { r.focus(); }
     });
-    var cl = btn("tc-btn is-main", T.close);
-    cl.addEventListener("click", closeApp);
+    var cl = btn("tc-btn is-main", BOT ? B.newGame : T.close);
+    cl.addEventListener("click", BOT ? newGame : closeApp);
     row.appendChild(look);
     row.appendChild(cl);
     card.appendChild(row);
@@ -1476,7 +1563,7 @@
   }
 
   function hideEnd() {
-    if (ui && ui.end) { drop(ui.end); ui.end = null; }
+    if (ui && ui.end) { drop(ui.end); ui.end = null; ui.endTop = null; }
   }
 
   function confetti(host) {
@@ -1779,6 +1866,10 @@
     renderStatus();
     tick();
     haptic("impact", "light");
+    if (BOT) {
+      botMove(uci);
+      return;
+    }
     clearTimeout(pollTimer);
     post({ move: uci }).then(function (res) {
       pending = false;
@@ -1892,8 +1983,916 @@
     poll();
   }
 
+  function int(v) {
+    var n = parseInt(v, 10);
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function bandFor(elo) {
+    for (var i = 0; i < BANDS.length; i++) {
+      if (elo >= BANDS[i].lo && elo <= BANDS[i].hi) { return BANDS[i]; }
+    }
+    return elo < ELO.min ? BANDS[0] : BANDS[BANDS.length - 1];
+  }
+
+  function botTitle() {
+    var g = bot.game;
+    return g && g.max ? B.name + " · максимум" : B.name + " " + (g ? g.elo : bot.elo);
+  }
+
+  function botWho() {
+    var g = bot.game;
+    return g && g.max ? B.name + " на максимуме" : B.name + " " + (g ? g.elo : bot.elo);
+  }
+
+  function tgUser() {
+    var u = null;
+    if (!inTelegram()) { return null; }
+    try { u = tg.initDataUnsafe ? tg.initDataUnsafe.user : null; } catch (e) { u = null; }
+    return u && typeof u === "object" ? u : null;
+  }
+
+  function myName() {
+    var u = tgUser();
+    var n = u ? ((u.first_name || "") + " " + (u.last_name || "")).replace(/\s+/g, " ").trim() : "";
+    return n || B.you;
+  }
+
+  function movesOf(s) {
+    return s && Array.isArray(s.moves) ? s.moves.slice() : [];
+  }
+
+  function loadPrefs() {
+    var o = null;
+    try { o = JSON.parse(window.localStorage.getItem(BOT_KEY) || "null"); } catch (e) { o = null; }
+    if (!o || typeof o !== "object") { return; }
+    var e = parseInt(o.elo, 10);
+    if (e >= ELO.min && e <= ELO.max) {
+      bot.max = e >= ELO.max;
+      bot.elo = e - (e - ELO.min) % ELO.step;
+    }
+    if (o.color === "w" || o.color === "b" || o.color === "r") { bot.color = o.color; }
+  }
+
+  function savePrefs() {
+    try { window.localStorage.setItem(BOT_KEY, JSON.stringify({ elo: bot.max ? ELO.max : bot.elo, color: bot.color })); } catch (e) {}
+  }
+
+  function chip() {
+    var s = svg("0 0 24 24");
+    s.setAttribute("class", "tc-chip");
+    ["M9 2.6v3.2", "M15 2.6v3.2", "M9 18.2v3.2", "M15 18.2v3.2", "M2.6 9h3.2", "M2.6 15h3.2", "M18.2 9h3.2", "M18.2 15h3.2"].forEach(function (d) {
+      s.appendChild(pathNode(d, { "class": "tc-chip-pin" }));
+    });
+    s.appendChild(pathNode("M8.2 5.8h7.6a2.4 2.4 0 0 1 2.4 2.4v7.6a2.4 2.4 0 0 1-2.4 2.4H8.2a2.4 2.4 0 0 1-2.4-2.4V8.2a2.4 2.4 0 0 1 2.4-2.4z", { "class": "tc-chip-body" }));
+    var k = document.createElementNS(SVGNS, "svg");
+    k.setAttribute("x", "7.1");
+    k.setAttribute("y", "6.9");
+    k.setAttribute("width", "9.8");
+    k.setAttribute("height", "9.8");
+    k.setAttribute("viewBox", "0 0 100 100");
+    k.appendChild(pathNode(PIECES.N[0], { "class": "tc-chip-k" }));
+    s.appendChild(k);
+    return s;
+  }
+
+  function canEngine() {
+    return typeof window.Worker === "function" && typeof window.WebAssembly === "object" && !!window.WebAssembly;
+  }
+
+  function engStart() {
+    engStop();
+    var e = { w: null, port: null, phase: "load", uci: false, cfg: false, ready: false, going: false, pendingGo: false, goKey: "", pct: 0, timer: 0, armed: false, used: false };
+    bot.eng = e;
+    if (!canEngine()) {
+      e.phase = "fail";
+      return e;
+    }
+    try { e.w = new window.Worker(ENGINE); } catch (x) { e.w = null; }
+    if (!e.w) {
+      e.phase = "fail";
+      return e;
+    }
+    e.w.onmessage = function (m) { engMsg(e, m.data); };
+    e.w.onerror = function (ev) {
+      if (ev && typeof ev.preventDefault === "function") { ev.preventDefault(); }
+      engFail(e);
+    };
+    if (typeof window.MessageChannel === "function") {
+      call(function () {
+        var ch = new window.MessageChannel();
+        ch.port1.onmessage = function (m) { engProgress(e, m.data); };
+        e.w.postMessage("setoption name CanOutputEngineDownloadProgress");
+        e.w.postMessage({ progressPort: ch.port2 }, [ch.port2]);
+        e.port = ch.port1;
+      });
+    }
+    engSend(e, "uci");
+    return e;
+  }
+
+  function engStop() {
+    var e = bot.eng;
+    bot.eng = null;
+    if (!e) { return; }
+    engCalm(e);
+    if (e.port) { call(function () { e.port.close(); }); }
+    if (e.w) { call(function () { e.w.terminate(); }); }
+    e.w = null;
+    e.phase = "stop";
+  }
+
+  function engSend(e, cmd) {
+    if (e.w) { call(function () { e.w.postMessage(cmd); }); }
+  }
+
+  function engArm(e) {
+    clearTimeout(e.timer);
+    e.armed = true;
+    e.timer = setTimeout(function () { engFail(e); }, ENGINE_WAIT);
+  }
+
+  function engCalm(e) {
+    clearTimeout(e.timer);
+    e.timer = 0;
+    e.armed = false;
+  }
+
+  function engSetup(e) {
+    e.cfg = true;
+    e.used = true;
+    engArm(e);
+    if (e.uci) { engOpts(e); }
+  }
+
+  function engOpts(e) {
+    var g = bot.game;
+    if (g.max) {
+      engSend(e, "setoption name UCI_LimitStrength value false");
+    } else {
+      engSend(e, "setoption name UCI_LimitStrength value true");
+      engSend(e, "setoption name UCI_Elo value " + g.elo);
+    }
+    engSend(e, "isready");
+    e.phase = "opts";
+    engArm(e);
+  }
+
+  function engMsg(e, d) {
+    if (e !== bot.eng || !e.w) { return; }
+    if (typeof d !== "string") {
+      if (d && typeof d === "object" && typeof d.percent === "number") { engProgress(e, d); }
+      return;
+    }
+    if (d === "uciok") {
+      if (e.uci) { return; }
+      e.uci = true;
+      if (e.cfg) { engOpts(e); } else { engCalm(e); }
+      return;
+    }
+    if (d === "readyok") {
+      if (e.phase !== "opts") { return; }
+      engCalm(e);
+      e.phase = "ready";
+      e.ready = true;
+      e.pct = 1;
+      engSend(e, "ucinewgame");
+      if (e.pendingGo) { botThink(); }
+      botRefresh();
+      return;
+    }
+    var m = /^bestmove\s+(\S+)/.exec(d);
+    if (m) { engBest(e, m[1].toLowerCase()); }
+  }
+
+  function engProgress(e, d) {
+    if (e !== bot.eng || e.ready || !d || typeof d.percent !== "number" || !isFinite(d.percent)) { return; }
+    e.pct = Math.max(0, Math.min(1, d.percent));
+    if (e.armed) { engArm(e); }
+    botUi();
+  }
+
+  function engWaiting() {
+    var e = bot.eng;
+    return !!(e && !e.ready);
+  }
+
+  function engGo(e) {
+    var list = movesOf(st);
+    e.pendingGo = false;
+    e.going = true;
+    e.goKey = list.join(" ");
+    engSend(e, "position startpos" + (list.length ? " moves " + e.goKey : ""));
+    engSend(e, "go movetime " + (bot.game.max ? 1500 : 700));
+    engArm(e);
+  }
+
+  function engBest(e, mv) {
+    if (!e.going) { return; }
+    e.going = false;
+    engCalm(e);
+    if (!st || st.status !== "on" || st.turn === bot.me || movesOf(st).join(" ") !== e.goKey) { return; }
+    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(mv) || (Array.isArray(st.legal) && st.legal.indexOf(mv) < 0)) {
+      engFail(e);
+      return;
+    }
+    botSendBot(movesOf(st).concat([mv]));
+  }
+
+  function engFail(e) {
+    if (e !== bot.eng) { return; }
+    engCalm(e);
+    e.phase = "fail";
+    e.ready = false;
+    e.going = false;
+    if (e.port) { call(function () { e.port.close(); }); }
+    if (e.w) { call(function () { e.w.terminate(); }); }
+    e.w = null;
+    if (e.cfg) { botError(); }
+  }
+
+  function botWait() {
+    return Math.min(15000, 1000 * Math.pow(2, Math.min(bot.fails, 4)));
+  }
+
+  function botPost(moves) {
+    var ctl = null;
+    var tm = 0;
+    var p;
+    try { ctl = typeof window.AbortController === "function" ? new window.AbortController() : null; } catch (e) { ctl = null; }
+    var opts = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ moves: moves }), credentials: "same-origin", cache: "no-store" };
+    if (ctl) {
+      opts.signal = ctl.signal;
+      tm = setTimeout(function () { call(function () { ctl.abort(); }); }, 15000);
+    }
+    try { p = fetch(BOT_API, opts); } catch (e) { p = Promise.reject(e); }
+    return p.then(function (r) {
+      clearTimeout(tm);
+      return r.json().catch(function () { return null; }).then(function (j) {
+        return { status: r.status, data: j && typeof j === "object" ? j : {} };
+      });
+    }, function (e) {
+      clearTimeout(tm);
+      throw e;
+    });
+  }
+
+  function botOk(res) {
+    return res.status === 200 && res.data.ok !== false && isState(res.data);
+  }
+
+  function botAdopt(j) {
+    var s = {};
+    for (var k in j) { if (j.hasOwnProperty(k)) { s[k] = j[k]; } }
+    s.moves = movesOf(j);
+    s.me = bot.me;
+    s.white = { name: bot.me === "w" ? myName() : botTitle() };
+    s.black = { name: bot.me === "b" ? myName() : botTitle() };
+    s.rev = ++bot.rev;
+    s.now = Date.now();
+    adopt(s, true);
+    if (s.status === "on" && s.turn !== bot.me) { botThink(); }
+  }
+
+  function botLoad() {
+    var gen = bot.gen;
+    function again() {
+      bot.fails++;
+      if (bot.fails > 1) { skelNet(); }
+      setTimeout(function () { if (gen === bot.gen) { botLoad(); } }, botWait());
+    }
+    botPost([]).then(function (res) {
+      if (gen !== bot.gen) { return; }
+      if (botOk(res)) {
+        bot.fails = 0;
+        botAdopt(res.data);
+        return;
+      }
+      again();
+    }, function () {
+      if (gen === bot.gen) { again(); }
+    });
+  }
+
+  function botMove(uci) {
+    var gen = bot.gen;
+    botUi();
+    botPost(movesOf(st).concat([uci])).then(function (res) {
+      if (gen !== bot.gen) { return; }
+      pending = false;
+      if (botOk(res)) {
+        bot.fails = 0;
+        net(false);
+        botAdopt(res.data);
+        return;
+      }
+      revert();
+      toast(res.status === 429 ? T.rate : res.status === 422 ? T.illegal : T.fail);
+      haptic("note", "error"); sound("illegal");
+    }, function () {
+      if (gen !== bot.gen) { return; }
+      pending = false;
+      revert();
+      toast(T.noSend);
+      haptic("note", "error"); sound("illegal");
+    });
+  }
+
+  function botSendBot(moves) {
+    var gen = bot.gen;
+    function again() {
+      bot.fails++;
+      net(bot.fails > 1);
+      setTimeout(function () { if (gen === bot.gen) { botSendBot(moves); } }, botWait());
+    }
+    botPost(moves).then(function (res) {
+      if (gen !== bot.gen) { return; }
+      if (botOk(res)) {
+        bot.fails = 0;
+        net(false);
+        botAdopt(res.data);
+        return;
+      }
+      if (res.status === 422 || res.status === 400) {
+        botError();
+        return;
+      }
+      again();
+    }, function () {
+      if (gen === bot.gen) { again(); }
+    });
+  }
+
+  function botThink() {
+    if (!st || st.status !== "on" || st.turn === bot.me) { return; }
+    var e = bot.eng;
+    if (!e || e.phase === "fail" || e.phase === "stop") {
+      botError();
+      return;
+    }
+    if (e.going) { return; }
+    if (!e.ready) {
+      e.pendingGo = true;
+      botRefresh();
+      return;
+    }
+    engGo(e);
+    botUi();
+  }
+
+  function botRefresh() {
+    if (ui && st && view) { renderStatus(); }
+    botUi();
+  }
+
+  function botResign() {
+    if (!st || st.status !== "on") { return; }
+    bot.gen++;
+    pending = false;
+    if (bot.eng) { bot.eng.going = false; }
+    var s = {};
+    for (var k in st) { if (st.hasOwnProperty(k)) { s[k] = st[k]; } }
+    s.status = "done";
+    s.result = bot.me === "w" ? "0-1" : "1-0";
+    s.reason = "resign";
+    s.winner = other(bot.me);
+    s.legal = [];
+    s.rev = ++bot.rev;
+    adopt(s, true);
+  }
+
+  function botOver() {
+    if (bot.over) { return; }
+    bot.over = true;
+    engStop();
+    net(false);
+    bot.top = null;
+    if (st.reason === "mate" && st.winner === bot.me) { runEnd(); }
+    botUi();
+  }
+
+  function botOutcome(o) {
+    var s = st;
+    if (o.win) {
+      var mine = o.win === bot.me;
+      o.kind = mine ? "win" : "loss";
+      o.title = mine ? "Вы победили!" : "Вы проиграли";
+      if (s.reason === "resign") { o.sub = "Вы сдались"; }
+      else if (s.reason === "mate") { o.sub = botWho() + (mine ? " получил мат" : " поставил мат"); }
+      else { o.sub = "Партия окончена"; }
+      return o;
+    }
+    o.sub = WHY[s.reason] || "Партия окончена";
+    return o;
+  }
+
+  function botActions() {
+    if (st.status === "done") {
+      var r = btn("tc-btn", T.result);
+      r.addEventListener("click", function () { showEnd(false); });
+      var n = btn("tc-btn is-main", B.newGame);
+      n.addEventListener("click", newGame);
+      ui.actions.appendChild(r);
+      ui.actions.appendChild(n);
+      return;
+    }
+    var g = btn("tc-btn is-danger is-wide", null);
+    g.appendChild(icon("flag"));
+    g.appendChild(el("span", "", T.resign));
+    g.addEventListener("click", askResign);
+    ui.actions.appendChild(g);
+  }
+
+  function myPhoto(bar) {
+    var u = tgUser();
+    var url = u ? safeImg(u.photo_url) : "";
+    if (!url) { return; }
+    var img = new Image();
+    img.alt = "";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.className = "tc-ava-img";
+    img.onload = function () {
+      if (!ui || (ui.top !== bar && ui.bottom !== bar)) { return; }
+      bar.photo = url;
+      bar.ava.insertBefore(img, bar.pip);
+      bar.ava.classList.add("has-img");
+      bar.ava.style.backgroundColor = "";
+    };
+    img.src = url;
+  }
+
+  function botBars() {
+    var bs = other(bot.me);
+    [ui.top, ui.bottom].forEach(function (bar) {
+      if (bar.side === bs) {
+        if (!bar.engine) {
+          bar.engine = true;
+          bar.photo = "engine";
+          bar.ava.classList.add("is-engine");
+          bar.ava.style.backgroundColor = "";
+          bar.letter.textContent = "";
+          bar.ava.insertBefore(chip(), bar.pip);
+        }
+        return;
+      }
+      if (myName() === B.you) { bar.you.hidden = true; }
+      if (!bar.asked) {
+        bar.asked = true;
+        myPhoto(bar);
+      }
+    });
+    botUi();
+  }
+
+  function botUi() {
+    if (!BOT || !ui || !st || !view || !ui.top) { return; }
+    var bar = ui.top.side === bot.me ? ui.bottom : ui.top;
+    if (!bar.think) { return; }
+    var on = st.status === "on" && view.turn !== bot.me;
+    var e = bot.eng;
+    var wait = on && !!(e && !e.ready);
+    var pct = wait ? e.pct : 0;
+    var g = bot.game || { elo: bot.elo, max: bot.max };
+    var band = bandFor(g.elo);
+    var t = wait ? B.load + (pct > 0 ? " " + Math.round(pct * 100) + "%" : "") : on ? B.think : band.name;
+    bar.think.hidden = false;
+    var cls = "tc-think" + (wait ? " is-load" : on ? " is-on" : "");
+    if (bar.think.className !== cls) { bar.think.className = cls; }
+    if (bar.thinkT.textContent !== t) { bar.thinkT.textContent = t; }
+    var bar2 = wait && pct > 0;
+    ui.fuse.classList.toggle("is-on", bar2);
+    ui.fuse.classList.remove("is-low");
+    if (bar2) { ui.fuseBar.style.transform = "scaleX(" + pct.toFixed(4) + ")"; }
+  }
+
+  function topApi(body, done) {
+    if (!inTelegram() || typeof window.fetch !== "function") {
+      done(null, 0);
+      return;
+    }
+    body.init = tg.initData;
+    var finished = false;
+    function fin(j, s) {
+      if (finished) { return; }
+      finished = true;
+      done(j, s);
+    }
+    var ctl = null;
+    try { ctl = typeof window.AbortController === "function" ? new window.AbortController() : null; } catch (e) { ctl = null; }
+    var tm = setTimeout(function () {
+      if (ctl) { call(function () { ctl.abort(); }); }
+      fin(null, 0);
+    }, 10000);
+    var opts = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", cache: "no-store" };
+    if (ctl) { opts.signal = ctl.signal; }
+    try {
+      fetch(TOP_API, opts).then(function (r) {
+        return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: null }; });
+      }).then(function (x) {
+        clearTimeout(tm);
+        fin(x.s === 200 && x.j && x.j.ok ? x.j : null, x.s);
+      }, function () {
+        clearTimeout(tm);
+        fin(null, 0);
+      });
+    } catch (e) {
+      clearTimeout(tm);
+      fin(null, 0);
+    }
+  }
+
+  function runStart() {
+    bot.run = null;
+    var g = ++bot.runGen;
+    if (!inTelegram()) { return; }
+    topApi({ game: bot.game.key, act: "start" }, function (j) {
+      if (g === bot.runGen && j && typeof j.run === "string") { bot.run = j.run; }
+    });
+  }
+
+  function runEnd() {
+    var g = bot.runGen;
+    if (!inTelegram()) {
+      bot.top = { phase: "tg" };
+      fillTop();
+      return;
+    }
+    if (!bot.run) {
+      bot.top = { phase: "err" };
+      fillTop();
+      return;
+    }
+    bot.top = { phase: "wait" };
+    fillTop();
+    topApi({ game: bot.game.key, act: "end", run: bot.run, moves: movesOf(st), elo: bot.game.elo }, function (j, status) {
+      if (g !== bot.runGen) { return; }
+      if (j) {
+        bot.run = null;
+        bot.top = { phase: "ok", best: int(j.best), me: j.me && typeof j.me === "object" ? j.me : null, players: int(j.players) };
+      } else if (status === 422) {
+        bot.run = null;
+        bot.top = { phase: "no" };
+      } else {
+        bot.top = { phase: "err", retry: true };
+      }
+      fillTop();
+    });
+  }
+
+  function placeText(me, players) {
+    var p = me ? int(me.place) : 0;
+    if (!p) { return ""; }
+    if (p <= 10) { return "Вы в топе: " + p + "-е место"; }
+    return p + "-е место из " + players;
+  }
+
+  function fillTop() {
+    var box = ui && ui.endTop;
+    if (!box) { return; }
+    clear(box);
+    var t = bot.top;
+    box.hidden = !t;
+    if (!t) { return; }
+    box.className = "tc-card-top is-" + t.phase;
+    if (t.phase === "wait") {
+      box.appendChild(el("span", "tc-card-spin"));
+      box.appendChild(el("span", "tc-card-top-t", B.topWait));
+      return;
+    }
+    if (t.phase === "ok") {
+      var line = el("span", "tc-card-top-t", "Победа засчитана — ");
+      line.appendChild(el("span", "tc-nb", (t.best || 1) + "-я"));
+      line.appendChild(document.createTextNode(" на уровне "));
+      line.appendChild(el("span", "tc-nb", "«" + bot.game.name + "»"));
+      box.appendChild(line);
+      var pl = placeText(t.me, t.players);
+      if (pl) { box.appendChild(el("span", "tc-card-top-s", pl)); }
+      return;
+    }
+    box.appendChild(el("span", "tc-card-top-t", t.phase === "no" ? B.topNo : t.phase === "tg" ? B.topTg : B.topErr));
+    if (t.retry) {
+      var r = btn("tc-card-retry", B.topRetry);
+      r.addEventListener("click", runEnd);
+      box.appendChild(r);
+    }
+  }
+
+  function resetGame() {
+    bot.gen++;
+    bot.runGen++;
+    bot.run = null;
+    bot.top = null;
+    bot.fails = 0;
+    bot.over = false;
+    clearInterval(tickTimer);
+    tickTimer = 0;
+    clearTimeout(toastTimer);
+    st = null;
+    view = null;
+    ui = null;
+    pcs = {};
+    orient = "";
+    sel = -1;
+    targets = null;
+    down = null;
+    promo = null;
+    pending = false;
+    endShown = false;
+    sounded = -1;
+    movesKey = "";
+    actKey = "";
+    busyAct = "";
+    live = false;
+  }
+
+  function startGame() {
+    resetGame();
+    var elo = bot.max ? ELO.max : bot.elo;
+    var bd = bandFor(elo);
+    bot.me = bot.color === "r" ? (Math.random() < 0.5 ? "w" : "b") : bot.color;
+    bot.game = { elo: elo, max: bot.max, key: bd.key, name: bd.name };
+    root.setAttribute("data-band", String(bd.n));
+    savePrefs();
+    var e = bot.eng;
+    if (!e || e.used || e.phase === "fail" || e.phase === "stop") { e = engStart(); }
+    if (e.phase === "fail") {
+      botError();
+      return;
+    }
+    engSetup(e);
+    skeleton();
+    root.setAttribute("aria-busy", "true");
+    haptic("impact", "light");
+    botLoad();
+    runStart();
+  }
+
+  function newGame() {
+    engStop();
+    showSetup(true);
+  }
+
+  function keepRun(fn) {
+    var run = bot.run;
+    var rg = bot.runGen;
+    fn();
+    bot.run = run;
+    bot.runGen = rg;
+  }
+
+  function botError() {
+    var keep = st;
+    engStop();
+    keepRun(resetGame);
+    st = keep;
+    clear(root);
+    root.className = "tc is-bot is-screen";
+    root.setAttribute("aria-busy", "false");
+    var box = el("section", "tc-screen tc-err");
+    box.setAttribute("role", "alert");
+    var art = el("div", "tc-screen-art is-err");
+    var a = el("span", "tc-foe-ava is-big");
+    a.appendChild(chip());
+    art.appendChild(a);
+    box.appendChild(art);
+    box.appendChild(el("h1", "tc-screen-title", B.errTitle));
+    box.appendChild(el("p", "tc-screen-sub", B.errSub));
+    var r = btn("tc-btn is-main", B.retry);
+    r.addEventListener("click", botRetry);
+    box.appendChild(r);
+    var back = btn("tc-btn is-ghost tc-err-back", B.toSetup);
+    back.addEventListener("click", newGame);
+    box.appendChild(back);
+    root.appendChild(box);
+    haptic("note", "error");
+  }
+
+  function botRetry() {
+    var s = st && st.status === "on" ? st : null;
+    if (!s || !bot.game) {
+      startGame();
+      return;
+    }
+    keepRun(resetGame);
+    var e = engStart();
+    if (e.phase === "fail") {
+      st = s;
+      botError();
+      return;
+    }
+    engSetup(e);
+    adopt(s, true);
+    if (s.turn !== bot.me) { botThink(); }
+  }
+
+  function showSetup(focus) {
+    resetGame();
+    clear(root);
+    root.className = "tc is-bot is-setup";
+    root.setAttribute("aria-busy", "false");
+    var box = el("section", "tc-setup");
+    box.setAttribute("aria-labelledby", "tc-setup-t");
+
+    var foe = el("div", "tc-foe");
+    var ava = el("span", "tc-foe-ava");
+    ava.appendChild(chip());
+    foe.appendChild(ava);
+    var fm = el("div", "tc-foe-main");
+    var h = el("h1", "tc-foe-name", B.name);
+    h.id = "tc-setup-t";
+    fm.appendChild(h);
+    var say = el("p", "tc-say");
+    fm.appendChild(say);
+    foe.appendChild(fm);
+    box.appendChild(foe);
+
+    var card = el("div", "tc-setup-card");
+    var lbl = el("label", "tc-lbl", B.strength);
+    lbl.htmlFor = "tc-elo";
+    card.appendChild(lbl);
+    var row = el("div", "tc-elo-row");
+    var read = el("p", "tc-elo-read");
+    read.setAttribute("aria-hidden", "true");
+    var num = el("span", "tc-elo-num");
+    var unit = el("span", "tc-elo-u", "Elo");
+    read.appendChild(num);
+    read.appendChild(unit);
+    row.appendChild(read);
+    var band = el("span", "tc-band");
+    band.setAttribute("aria-hidden", "true");
+    band.appendChild(el("i", "tc-band-dot"));
+    var bandT = el("span", "tc-band-t");
+    band.appendChild(bandT);
+    row.appendChild(band);
+    card.appendChild(row);
+
+    var wrap = el("div", "tc-range-wrap");
+    var range = el("input", "tc-range");
+    range.type = "range";
+    range.id = "tc-elo";
+    range.min = String(ELO.min);
+    range.max = String(ELO.max);
+    range.step = String(ELO.step);
+    range.value = String(bot.max ? ELO.max : bot.elo);
+    wrap.appendChild(range);
+    [1600, 2000, 2400].forEach(function (v) {
+      var t = el("i", "tc-tick");
+      t.setAttribute("aria-hidden", "true");
+      t.style.left = "calc(14px + " + ((v - ELO.min) / (ELO.max - ELO.min)).toFixed(4) + " * (100% - 28px))";
+      wrap.appendChild(t);
+    });
+    card.appendChild(wrap);
+    var ends = el("div", "tc-elo-ends");
+    ends.setAttribute("aria-hidden", "true");
+    ends.appendChild(el("span", "", String(ELO.min)));
+    ends.appendChild(el("span", "", B.max));
+    card.appendChild(ends);
+
+    var cl = el("p", "tc-lbl is-color", B.color);
+    cl.id = "tc-color-l";
+    card.appendChild(cl);
+    var grp = el("div", "tc-picks");
+    grp.setAttribute("role", "radiogroup");
+    grp.setAttribute("aria-labelledby", "tc-color-l");
+    var picks = [];
+    [["w", B.white], ["r", B.random], ["b", B.black]].forEach(function (c) {
+      var b = btn("tc-pick", null);
+      b.setAttribute("role", "radio");
+      b.setAttribute("data-c", c[0]);
+      var art = el("span", "tc-pick-art");
+      art.setAttribute("aria-hidden", "true");
+      if (c[0] === "r") {
+        art.className += " is-half";
+        var kw = el("span", "tc-pick-k");
+        kw.appendChild(piece("K"));
+        var kb = el("span", "tc-pick-k is-b");
+        kb.appendChild(piece("k"));
+        art.appendChild(kw);
+        art.appendChild(kb);
+      } else {
+        art.appendChild(piece(c[0] === "w" ? "K" : "k"));
+      }
+      b.appendChild(art);
+      b.appendChild(el("span", "tc-pick-t", c[1]));
+      b.addEventListener("click", function () { pick(c[0], true); });
+      grp.appendChild(b);
+      picks.push(b);
+    });
+    grp.addEventListener("keydown", function (ev) {
+      var d = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0;
+      if (!d) { return; }
+      ev.preventDefault();
+      var i = 0;
+      picks.forEach(function (b, k) { if (b.getAttribute("data-c") === bot.color) { i = k; } });
+      i = (i + d + picks.length) % picks.length;
+      pick(picks[i].getAttribute("data-c"), true);
+      picks[i].focus();
+    });
+    card.appendChild(grp);
+    box.appendChild(card);
+
+    var go = btn("tc-btn is-main tc-go", B.start);
+    go.addEventListener("click", startGame);
+    box.appendChild(go);
+
+    var cr = el("a", "tc-credit", B.credit);
+    cr.href = CREDIT;
+    cr.target = "_blank";
+    cr.rel = "noopener";
+    cr.addEventListener("click", function (ev) {
+      if (inTelegram() && typeof tg.openLink === "function") {
+        ev.preventDefault();
+        call(function () { tg.openLink(window.location.origin + CREDIT); });
+      }
+    });
+    box.appendChild(cr);
+    root.appendChild(box);
+
+    var sayKey = "";
+    function setElo(v, user) {
+      v = Math.max(ELO.min, Math.min(ELO.max, Math.round(v)));
+      var max = v >= ELO.max;
+      var bd = bandFor(v);
+      bot.max = max;
+      bot.elo = v;
+      num.textContent = max ? B.max : String(v);
+      unit.hidden = max;
+      read.classList.toggle("is-max", max);
+      if (bandT.textContent !== bd.name) { bandT.textContent = bd.name; }
+      root.setAttribute("data-band", String(bd.n));
+      range.style.setProperty("--p", ((v - ELO.min) / (ELO.max - ELO.min)).toFixed(4));
+      range.setAttribute("aria-valuetext", (max ? B.max : v + " Elo") + ", " + bd.name);
+      var key = max ? "max" : String(bd.n);
+      if (key !== sayKey) {
+        sayKey = key;
+        say.textContent = max ? B.maxSay : bd.say;
+        if (user) {
+          haptic("select");
+          if (!calm()) {
+            say.classList.remove("is-pop");
+            void say.offsetWidth;
+            say.classList.add("is-pop");
+          }
+        }
+      }
+    }
+    function pick(c, user) {
+      bot.color = c;
+      picks.forEach(function (b) {
+        var on = b.getAttribute("data-c") === c;
+        b.setAttribute("aria-checked", on ? "true" : "false");
+        b.tabIndex = on ? 0 : -1;
+      });
+      if (user) {
+        haptic("select");
+        savePrefs();
+      }
+    }
+    range.addEventListener("input", function () { setElo(parseInt(range.value, 10), true); });
+    range.addEventListener("change", savePrefs);
+    setElo(bot.max ? ELO.max : bot.elo, false);
+    pick(bot.color, false);
+    if (focus) { call(function () { go.focus({ preventScroll: true }); }); }
+    if (!bot.eng || bot.eng.used || bot.eng.phase === "fail" || bot.eng.phase === "stop") { engStart(); }
+  }
+
+  function botBoot() {
+    var fromMenu = false;
+    try { fromMenu = new URLSearchParams(window.location.search).get("from") === "games"; } catch (e) { fromMenu = false; }
+    if (inTelegram()) {
+      call(function () { tg.ready(); });
+      call(function () { tg.expand(); });
+      if (ver("7.7") && typeof tg.disableVerticalSwipes === "function") {
+        call(function () { tg.disableVerticalSwipes(); });
+      }
+      if (typeof tg.onEvent === "function") {
+        call(function () { tg.onEvent("themeChanged", scheme); });
+      }
+      if (fromMenu && ver("6.1") && tg.BackButton) {
+        call(function () {
+          tg.BackButton.onClick(function () {
+            engStop();
+            window.location.replace("/tg-app?tgWebAppStartParam=games" + window.location.hash);
+          });
+        });
+        call(function () { tg.BackButton.show(); });
+      }
+    }
+    document.addEventListener("pointerdown", sndTouch, true);
+    document.addEventListener("keydown", sndTouch, true);
+    window.addEventListener("pagehide", function (ev) { if (!ev || !ev.persisted) { engStop(); } });
+    loadPrefs();
+    showSetup(false);
+  }
+
   document.documentElement.lang = "ru";
   scheme();
+
+  if (BOT) {
+    botBoot();
+    return;
+  }
 
   if (!inTelegram()) {
     screen("outside");

@@ -55,8 +55,8 @@ $POLICY = csp_policy($HT);
 // --------------------------------------------------------------------------
 
 test('заголовок один, ставится always и одной строкой', function () use ($HT, $POLICY) {
-    assert_eq(2, preg_match_all('~Content-Security-Policy~', preg_replace('~^\s*#.*$~m', '', $HT)),
-        'общая строка с CSP и своя у мини-приложения, вне комментариев');
+    assert_eq(3, preg_match_all('~Content-Security-Policy~', preg_replace('~^\s*#.*$~m', '', $HT)),
+        'общая строка с CSP, своя у мини-приложения и у движка Stockfish, вне комментариев');
     assert_true($POLICY !== [], 'Header always set Content-Security-Policy "…" разбирается');
     $block = strpos($HT, '<IfModule mod_headers.c>');
     $line  = strpos($HT, 'Header always set Content-Security-Policy');
@@ -73,7 +73,7 @@ test('мини-приложение: telegram.org в скриптах, фрей�
     assert_true($start !== false && $end !== false, 'блок <FilesMatch> для tg-app.php');
     $block = substr($HT, $start, $end - $start);
     $p = csp_policy($block);
-    assert_eq(["'self'", 'https://telegram.org'], $p['script-src'] ?? [], 'script-src');
+    assert_eq(["'self'", 'https://telegram.org', "'wasm-unsafe-eval'"], $p['script-src'] ?? [], 'script-src: wasm для Stockfish, но не eval');
     assert_eq(["'self'", 'https://web.telegram.org'], $p['frame-ancestors'] ?? [], 'frame-ancestors');
     assert_eq(["'self'"], $p['default-src'] ?? [], 'default-src');
     assert_eq(["'self'"], $p['connect-src'] ?? [], 'connect-src');
@@ -82,6 +82,26 @@ test('мини-приложение: telegram.org в скриптах, фрей�
     assert_true(strpos($block, 'Header always unset X-Frame-Options') !== false, 'X-Frame-Options снят');
     $ifm = strrpos(substr($HT, 0, $start), '<IfModule mod_headers.c>');
     assert_true($ifm !== false && $ifm > strpos($HT, 'Header always set Content-Security-Policy'), 'отдельный <IfModule> после общего');
+});
+
+// Движок Stockfish — Web Worker, живёт по CSP своего ответа: свой скрипт,
+// компиляция wasm и fetch своего .wasm, больше ничего.
+test('движок Stockfish: своя политика воркера, wasm без eval', function () use ($HT, $PUB) {
+    $start = strpos($HT, '<FilesMatch "^stockfish-[0-9a-z-]+\.js$">');
+    $end   = strpos($HT, '</FilesMatch>', (int)$start);
+    assert_true($start !== false && $end !== false, 'блок <FilesMatch> для js/stockfish-*.js');
+    $p = csp_policy(substr($HT, $start, $end - $start));
+    assert_eq(["'none'"], $p['default-src'] ?? [], 'default-src');
+    assert_eq(["'self'", "'wasm-unsafe-eval'"], $p['script-src'] ?? [], 'script-src');
+    assert_eq(["'self'"], $p['connect-src'] ?? [], 'connect-src');
+    $files = array_map('basename', glob($PUB . '/js/stockfish-*.js'));
+    assert_true($files !== [], 'движок на месте');
+    foreach ($files as $f) {
+        assert_eq(1, preg_match('~^stockfish-[0-9a-z-]+\.js$~', $f), "$f попадает в блок");
+        assert_true(is_file($PUB . '/js/' . substr($f, 0, -3) . '.wasm'), "$f: рядом .wasm");
+    }
+    assert_true(is_file($PUB . '/licenses/stockfish/COPYING.txt') && is_file($PUB . '/licenses/stockfish/README.txt'), 'GPL: текст лицензии и ссылки на исходники');
+    assert_true((bool)preg_match('~^\s*AddType application/wasm \.wasm~m', $HT), 'MIME для .wasm');
 });
 
 test('скрипты — только свои, Метрика и GA, без unsafe-inline и eval', function () use ($POLICY) {
