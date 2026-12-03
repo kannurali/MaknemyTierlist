@@ -231,6 +231,17 @@ CREATE TABLE IF NOT EXISTS user_bans (
   KEY idx_until (until_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Чёрный список в чате: user_id заблокировал blocked_id, и писать друг другу
+-- не может ни один из двоих. Для боевой базы — миграция
+-- docs/migrations/2026-12-04-user-blocks.sql. Логика — api/lib/blocks.php.
+CREATE TABLE IF NOT EXISTS user_blocks (
+  user_id    BIGINT UNSIGNED NOT NULL,
+  blocked_id BIGINT UNSIGNED NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (user_id, blocked_id),
+  KEY idx_blocked (blocked_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- --------------------------------------------------------------------------
 --  Розыгрыши
 -- --------------------------------------------------------------------------

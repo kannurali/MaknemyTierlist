@@ -24,6 +24,10 @@
   var railToggle= $('ctRailToggle');
   var shell     = $('ctShell');
   var delBtn    = $('ctDelete');
+  var blockBtn  = $('ctBlock');
+  var blockedBar= $('ctBlocked');
+  var blockedTxt= $('ctBlockedText');
+  var unblockBtn= $('ctUnblock');
 
   if (!list || !log) { return; }
 
@@ -107,6 +111,7 @@
   var OPEN_ERRORS = {
     rate_limited: ['chat.openLimit', 'За этот час вы уже начали слишком много новых диалогов. Старые чаты открываются как обычно, а новому собеседнику напишите через час.'],
     no_peer: ['chat.openNoPeer', 'Этот игрок ещё не заходил на сайт, написать ему пока нельзя.'],
+    blocked: ['chat.openBlocked', 'Написать этому игроку нельзя: один из вас в чёрном списке у другого.'],
     failed: ['chat.openFailed', 'Не удалось открыть диалог. Обновите страницу и попробуйте ещё раз.']
   };
   var openError = '';
@@ -190,6 +195,11 @@
       var st = document.createElement('span');
       st.className = 'ct-status';
       st.textContent = tx('chat.status.' + t.peer.status, t.peer.status);
+      if (t.blocked === 'me') {
+        b.classList.add('is-blocked');
+        st.classList.add('is-blocked');
+        st.textContent = tx('chat.blockedTag', 'В чёрном списке');
+      }
       meta.appendChild(st);
 
       if (t.last) {
@@ -598,7 +608,8 @@
     daily_limit: ['chat.photoLimit', 'На сегодня лимит фото исчерпан. Попробуйте завтра.'],
     too_big: ['chat.photoTooBig', 'Файл слишком большой.'],
     bad_image: ['chat.photoBad', 'Не удалось прочитать картинку. Подойдут JPG, PNG и WebP.'],
-    rate_limited: ['chat.tooFast', 'Слишком часто. Подождите немного.']
+    rate_limited: ['chat.tooFast', 'Слишком часто. Подождите немного.'],
+    blocked: ['chat.blockedSend', 'Писать в этот чат нельзя: один из вас в чёрном списке у другого.']
   };
 
   var revealed = Object.create(null);
@@ -839,6 +850,10 @@
 
     if (!ok || !data || !data.ok) {
       draftNote.textContent = photoError(data && data.error);
+      if (data && data.error === 'blocked') {
+        lastSig = '';
+        load(sentThread, true);
+      }
       return;
     }
     delete offerRef[sentThread];
@@ -1043,6 +1058,8 @@
       if (!canBan || (banPeer && String(banPeer.id) !== String(peer.id))) { banOpen(false); }
     }
 
+    var blocked = applyBlock(peer);
+
     var from = keepScroll && peer ? sameHead(messages) : -1;
     if (from >= 0) {
       for (var k = from; k < messages.length; k++) { place(messages[k]); }
@@ -1056,7 +1073,7 @@
     log.textContent = '';
 
     var open = !!peer;
-    compose.hidden = !open;
+    compose.hidden = !open || !!blocked;
     review.hidden  = !open;
 
     if (!open) {
@@ -1069,7 +1086,7 @@
       return;
     }
 
-    roomEmpty.hidden = messages.length > 0;
+    roomEmpty.hidden = messages.length > 0 || !!blocked;
     if (!messages.length) {
       roomEmpty.textContent = tx('chat.noMessages', 'Сообщений пока нет — напишите первым');
     }
@@ -1220,6 +1237,8 @@
       compose.hidden = true;
       review.hidden = true;
       if (delBtn) { delBtn.hidden = true; }
+      if (blockBtn) { blockBtn.hidden = true; }
+      if (blockedBar) { blockedBar.hidden = true; }
       if (banBox) { banBox.hidden = true; banOpen(false); }
       pageEmpty.hidden = false;
       pageEmpty.textContent = tx('chat.error', 'Не удалось загрузить чаты. Попробуйте обновить страницу.');
@@ -1290,10 +1309,17 @@
       log.scrollTop = log.scrollHeight;
       return true;
     }
+    var code = r.data && r.data.error;
     roomEmpty.hidden = false;
-    roomEmpty.textContent = (r.data && r.data.error === 'rate_limited')
+    roomEmpty.textContent = code === 'rate_limited'
       ? tx('chat.tooFast', 'Слишком часто. Подождите немного.')
-      : tx('chat.sendFailed', 'Сообщение не отправилось. Попробуйте ещё раз.');
+      : code === 'blocked'
+        ? tx('chat.blockedSend', 'Писать в этот чат нельзя: один из вас в чёрном списке у другого.')
+        : tx('chat.sendFailed', 'Сообщение не отправилось. Попробуйте ещё раз.');
+    if (code === 'blocked') {
+      lastSig = '';
+      load(sentThread, true);
+    }
     return false;
   }
 
@@ -1373,6 +1399,73 @@
         : tx('chat.deleteFailed', 'Не удалось удалить чат. Попробуйте ещё раз.');
     });
   }
+
+  function blockOf(id) {
+    var t = state.threads.filter(function (x) { return x.id === id; })[0];
+    return t && t.blocked ? t.blocked : '';
+  }
+
+  function applyBlock(peer) {
+    var b = peer ? blockOf(state.thread) : '';
+    if (blockBtn) {
+      var on = b === 'me';
+      var key = on ? 'chat.unblock' : 'chat.block';
+      var label = tx(key, on ? 'Разблокировать' : 'Заблокировать');
+      blockBtn.hidden = !peer;
+      blockBtn.setAttribute('data-blocked', on ? 'true' : 'false');
+      blockBtn.setAttribute('data-i18n-label', key);
+      blockBtn.setAttribute('data-i18n-title', key);
+      blockBtn.setAttribute('aria-label', label);
+      blockBtn.title = label;
+      if (roomHead) { roomHead.classList.toggle('has-block', !!peer); }
+    }
+    if (blockedBar) {
+      blockedBar.hidden = !b;
+      if (b) {
+        blockedTxt.textContent = b === 'me'
+          ? txv('chat.blockedByMe', 'Вы заблокировали {nick}. Писать друг другу нельзя.', { nick: peer.nick })
+          : txv('chat.blockedByPeer', 'Писать {nick} нельзя: игрок ограничил переписку.', { nick: peer.nick });
+        unblockBtn.hidden = b !== 'me';
+      }
+    }
+    if (peer) { compose.hidden = !!b; }
+    return b;
+  }
+
+  async function setBlock(on) {
+    var id = state.thread;
+    var open = state.threads.filter(function (t) { return t.id === id; })[0];
+    if (!id || !open) { return; }
+    if (on) {
+      var ask = i18n
+        ? i18n.t('chat.blockConfirm', lang(), { nick: open.peer.nick })
+        : 'Заблокировать ' + open.peer.nick + '?';
+      if (!window.confirm(ask)) { return; }
+    }
+
+    blockBtn.disabled = true;
+    unblockBtn.disabled = true;
+    var r = await post('/api/block.php', { user: String(open.peer.id), block: on });
+    blockBtn.disabled = false;
+    unblockBtn.disabled = false;
+
+    if (r.ok && r.data && r.data.ok) {
+      lastSig = '';
+      await load(id, true);
+      if (!on && state.thread === id && !compose.hidden) { input.focus(); }
+      return;
+    }
+    roomEmpty.hidden = false;
+    roomEmpty.textContent = (r.data && r.data.error === 'rate_limited')
+      ? tx('chat.tooFast', 'Слишком часто. Подождите немного.')
+      : tx('chat.blockFailed', 'Не получилось. Попробуйте ещё раз.');
+  }
+
+  if (blockBtn && unblockBtn && blockedBar) {
+    blockBtn.addEventListener('click', function () { setBlock(blockOf(state.thread) !== 'me'); });
+    unblockBtn.addEventListener('click', function () { setBlock(false); });
+  }
+
   var banBox    = $('ctBan');
   var banBtn    = $('ctBanBtn');
   var banPanel  = $('ctBanPanel');

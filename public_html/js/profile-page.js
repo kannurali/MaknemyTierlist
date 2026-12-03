@@ -267,6 +267,191 @@
     apply();
   }
 
+  function postJson(url, payload) {
+    return fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    }).catch(function () {
+      return { ok: false, status: 0, data: null };
+    });
+  }
+
+  var blockBtn = $('pfBlock');
+
+  function paintBlock(on) {
+    var key = on ? 'chat.unblock' : 'chat.block';
+    blockBtn.setAttribute('data-blocked', on ? 'true' : 'false');
+    blockBtn.setAttribute('data-i18n', key);
+    blockBtn.textContent = tx(key, on ? 'Разблокировать' : 'Заблокировать');
+  }
+
+  if (blockBtn) {
+    blockBtn.addEventListener('click', function () {
+      var on = blockBtn.getAttribute('data-blocked') !== 'true';
+      if (on) {
+        var nick = blockBtn.getAttribute('data-nick') || '';
+        var ask = i18n
+          ? i18n.t('chat.blockConfirm', lang(), { nick: nick })
+          : 'Заблокировать ' + nick + '?';
+        if (!window.confirm(ask)) { return; }
+      }
+      blockBtn.disabled = true;
+      postJson('/api/block.php', { user: blockBtn.getAttribute('data-user'), block: on }).then(function (r) {
+        blockBtn.disabled = false;
+        if (r.ok && r.data && r.data.ok) {
+          paintBlock(!!r.data.blocked);
+          return;
+        }
+        window.alert(r.status === 429
+          ? tx('chat.tooFast', 'Слишком часто. Подождите немного.')
+          : tx('chat.blockFailed', 'Не получилось. Попробуйте ещё раз.'));
+      });
+    });
+  }
+
+  var blocksOpen  = $('pfBlocksOpen');
+  var blocksBox   = $('pfBlocks');
+  var blocksList  = $('pfBlocksList');
+  var blocksState = $('pfBlocksState');
+  var blocksClose = $('pfBlocksClose');
+  var blocksSeq   = 0;
+  var blocksBack  = null;
+
+  function setBlocksState(key, fallback) {
+    if (!key) {
+      blocksState.hidden = true;
+      blocksState.textContent = '';
+      blocksState.removeAttribute('data-i18n');
+      return;
+    }
+    blocksState.hidden = false;
+    blocksState.textContent = tx(key, fallback);
+    blocksState.setAttribute('data-i18n', key);
+  }
+
+  function blocksEmpty() {
+    if (!blocksList.children.length) {
+      setBlocksState('profile.blocksEmpty', 'Список пуст. Заблокировать игрока можно в его профиле или в шапке чата.');
+    }
+  }
+
+  function blocksRow(u) {
+    var li = document.createElement('li');
+    li.className = 'pf-blocks-item';
+
+    var who = document.createElement('a');
+    who.className = 'pf-blocks-user';
+    who.href = siteUrl('/profile') + '?id=' + encodeURIComponent(u.id);
+
+    var ava = document.createElement('span');
+    ava.className = 'pf-blocks-ava';
+    if (u.avatar) {
+      var img = document.createElement('img');
+      img.referrerPolicy = 'no-referrer';
+      img.src = u.avatar;
+      img.alt = '';
+      ava.appendChild(img);
+    }
+    who.appendChild(ava);
+
+    var names = document.createElement('span');
+    names.className = 'pf-blocks-names';
+    var nick = document.createElement('span');
+    nick.className = 'pf-blocks-nick';
+    nick.textContent = u.nick;
+    var handle = document.createElement('span');
+    handle.className = 'pf-blocks-handle';
+    handle.textContent = u.handle;
+    names.appendChild(nick);
+    names.appendChild(handle);
+    who.appendChild(names);
+    li.appendChild(who);
+
+    var undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'pf-notify-off pf-blocks-undo';
+    undo.setAttribute('data-i18n', 'chat.unblock');
+    undo.textContent = tx('chat.unblock', 'Разблокировать');
+    undo.addEventListener('click', function () {
+      undo.disabled = true;
+      postJson('/api/block.php', { user: u.id, block: false }).then(function (r) {
+        if (r.ok && r.data && r.data.ok) {
+          var next = li.nextElementSibling || li.previousElementSibling;
+          li.remove();
+          setBlocksState('', '');
+          blocksEmpty();
+          (next ? next.querySelector('button') : blocksClose).focus();
+          return;
+        }
+        undo.disabled = false;
+        setBlocksState(r.status === 429 ? 'chat.tooFast' : 'chat.blockFailed',
+          r.status === 429 ? 'Слишком часто. Подождите немного.' : 'Не получилось. Попробуйте ещё раз.');
+      });
+    });
+    li.appendChild(undo);
+    return li;
+  }
+
+  function loadBlocks() {
+    var mine = ++blocksSeq;
+    blocksList.textContent = '';
+    setBlocksState('profile.blocksLoading', 'Загружаем…');
+    fetch('/api/block.php', { cache: 'no-store' }).then(function (res) {
+      if (!res.ok) { throw new Error('HTTP ' + res.status); }
+      return res.json();
+    }).then(function (d) {
+      if (mine !== blocksSeq) { return; }
+      if (!d || !d.ok) { throw new Error('bad'); }
+      (d.items || []).forEach(function (u) { blocksList.appendChild(blocksRow(u)); });
+      setBlocksState('', '');
+      blocksEmpty();
+    }).catch(function () {
+      if (mine !== blocksSeq) { return; }
+      setBlocksState('profile.blocksFailed', 'Не удалось загрузить список. Попробуйте ещё раз.');
+    });
+  }
+
+  function blocksShow(open) {
+    if (open === !blocksBox.hidden) { return; }
+    blocksBox.hidden = !open;
+    blocksOpen.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.documentElement.classList.toggle('pf-blocks-on', open);
+    if (open) {
+      blocksBack = document.activeElement;
+      loadBlocks();
+      blocksClose.focus();
+      return;
+    }
+    blocksSeq++;
+    if (blocksBack && blocksBack.focus) { blocksBack.focus(); }
+  }
+
+  if (blocksOpen && blocksBox && blocksList && blocksState && blocksClose) {
+    blocksOpen.addEventListener('click', function () { blocksShow(true); });
+    blocksClose.addEventListener('click', function () { blocksShow(false); });
+    blocksBox.addEventListener('click', function (e) {
+      if (e.target === blocksBox) { blocksShow(false); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (blocksBox.hidden) { return; }
+      if (e.key === 'Escape') { blocksShow(false); return; }
+      if (e.key !== 'Tab') { return; }
+      var all = blocksBox.querySelectorAll('a[href], button:not([disabled])');
+      if (!all.length) { return; }
+      var first = all[0];
+      var last = all[all.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!blocksBox.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    });
+  }
+
   if (toggle && list) {
     var menu = toggle.closest('.pf-menu');
     var still = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
