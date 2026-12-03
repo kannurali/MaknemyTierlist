@@ -20,6 +20,8 @@ require_once __DIR__ . '/trade.php';
 require_once __DIR__ . '/chat_filter.php';
 // Фото: приём, доступ и жалобы. Здесь только метка в теле сообщения.
 require_once __DIR__ . '/chat_photos.php';
+// Чёрный список: заблокированные друг другу не пишут (block_between).
+require_once __DIR__ . '/blocks.php';
 
 // Границы. Сообщение длиннее — отвергается; без потолка одна вставка может
 // занять сколько угодно места в TEXT.
@@ -216,6 +218,7 @@ function chat_threads(PDO $pdo, string $me, int $now, int $keep = 0): array {
     $peers   = chat_users_by_id($pdo, $peerIds, $now);
     $last    = chat_last_messages($pdo, array_column($rows, 'id'));
     $cleared = chat_cleared($pdo, $me);
+    $blocks  = blocks_of($pdo, $me);
 
     $out = [];
     foreach ($rows as $r) {
@@ -231,10 +234,11 @@ function chat_threads(PDO $pdo, string $me, int $now, int $keep = 0): array {
             $lastMsg = null;
         }
         $out[] = [
-            'id'     => $id,
-            'peer'   => $peer,
-            'last'   => $lastMsg,
-            'lastAt' => (int)$r['last_at'],
+            'id'      => $id,
+            'peer'    => $peer,
+            'last'    => $lastMsg,
+            'lastAt'  => (int)$r['last_at'],
+            'blocked' => block_state_of($blocks, $peerId),
         ];
     }
     return $out;
@@ -335,6 +339,12 @@ function chat_open(PDO $pdo, string $me, string $peerRaw, int $now, ?callable $m
     $id = $sel->fetchColumn();
     if ($id !== false) { return [200, ['ok' => true, 'thread' => (int)$id]]; }
 
+    // В старый диалог с заблокированным вернуться можно — перечитать историю,
+    // снять блок. Новый не заводится: писать в него всё равно нельзя.
+    if (block_between($pdo, $me, $peer) !== '') {
+        return [403, ['ok' => false, 'error' => 'blocked']];
+    }
+
     if ($mayCreate !== null && !$mayCreate()) {
         return [429, ['ok' => false, 'error' => 'rate_limited']];
     }
@@ -353,6 +363,16 @@ function chat_open(PDO $pdo, string $me, string $peerRaw, int $now, ?callable $m
         if ($id !== false) { return [200, ['ok' => true, 'thread' => (int)$id]]; }
         return [500, ['ok' => false, 'error' => 'failed']];
     }
+}
+
+/** Собеседник в ветке, где я участник; '' — ветки нет или я не в ней. */
+function chat_peer_of(PDO $pdo, string $me, int $threadId): string {
+    if ($me === '' || $threadId <= 0) { return ''; }
+    $st = $pdo->prepare('SELECT a_id, b_id FROM chat_threads WHERE id = :t AND (a_id = :me OR b_id = :me)');
+    $st->execute([':t' => $threadId, ':me' => $me]);
+    $t = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$t) { return ''; }
+    return (string)$t['a_id'] === $me ? (string)$t['b_id'] : (string)$t['a_id'];
 }
 
 function chat_is_member(PDO $pdo, string $me, int $threadId): bool {
@@ -530,6 +550,9 @@ function chat_send(PDO $pdo, string $me, int $threadId, string $body, int $now):
     if ($me === '')                            { return [401, ['ok' => false, 'error' => 'not_logged_in']]; }
     if (!chat_ready($pdo))                     { return [503, ['ok' => false, 'error' => 'not_ready']]; }
     if (!chat_is_member($pdo, $me, $threadId)) { return [403, ['ok' => false, 'error' => 'not_a_member']]; }
+    if (block_between($pdo, $me, chat_peer_of($pdo, $me, $threadId)) !== '') {
+        return [403, ['ok' => false, 'error' => 'blocked']];
+    }
 
     // Пробелы по краям срезаем ДО проверки на пустоту: сообщение из одних
     // пробелов — это пустое сообщение, а не короткое.

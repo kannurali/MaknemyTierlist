@@ -140,6 +140,9 @@ function chat_photo_gate(PDO $pdo, string $me, int $threadId, int $now): ?array 
     if ($me === '') { return [401, ['ok' => false, 'error' => 'not_logged_in']]; }
     if (!chat_ready($pdo) || !chat_photo_ready($pdo)) { return [503, ['ok' => false, 'error' => 'not_ready']]; }
     if (!chat_is_member($pdo, $me, $threadId)) { return [403, ['ok' => false, 'error' => 'not_a_member']]; }
+    if (block_between($pdo, $me, chat_peer_of($pdo, $me, $threadId)) !== '') {
+        return [403, ['ok' => false, 'error' => 'blocked']];
+    }
 
     $st = $pdo->prepare('SELECT 1 FROM chat_messages WHERE thread_id = :t AND sender_id <> :me LIMIT 1');
     $st->execute([':t' => $threadId, ':me' => $me]);

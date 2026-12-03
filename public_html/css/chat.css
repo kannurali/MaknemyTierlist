@@ -129,6 +129,10 @@
 
 .ct-status { text-transform: uppercase; }
 
+.ct-status.is-blocked { color: #ff8a80; }
+
+.ct-contact.is-blocked .ct-ava { opacity: .5; }
+
 .ct-preview {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -199,6 +203,13 @@
 
 .ct-room-head.has-bell.has-del.has-ban::before { flex-basis: calc(144 * var(--u)); }
 
+.ct-room-head.has-del.has-block::before { flex-basis: calc(92 * var(--u)); }
+
+.ct-room-head.has-bell.has-del.has-block::before,
+.ct-room-head.has-del.has-ban.has-block::before { flex-basis: calc(144 * var(--u)); }
+
+.ct-room-head.has-bell.has-del.has-ban.has-block::before { flex-basis: calc(196 * var(--u)); }
+
 .ct-notify,
 .ct-ban {
   position: relative;
@@ -206,10 +217,14 @@
 }
 
 .ct-del[hidden],
+.ct-block[hidden],
 .ct-ban[hidden] { display: none; }
 
 .ct-del:hover,
 .ct-del:focus-visible,
+.ct-block:hover,
+.ct-block:focus-visible,
+.ct-block[data-blocked="true"],
 .ct-ban-btn:hover,
 .ct-ban-btn:focus-visible,
 .ct-ban-btn[aria-expanded="true"] {
@@ -217,10 +232,14 @@
   border-color: rgba(255, 138, 128, .6);
 }
 
-.ct-del:disabled { opacity: .5; cursor: default; }
+.ct-del:disabled,
+.ct-block:disabled { opacity: .5; cursor: default; }
+
+.ct-block[data-blocked="true"] { background: rgba(255, 138, 128, .14); }
 
 .ct-bell,
 .ct-del,
+.ct-block,
 .ct-ban-btn {
   display: grid;
   place-items: center;
@@ -237,6 +256,7 @@
 
 .ct-bell svg,
 .ct-del svg,
+.ct-block svg,
 .ct-ban-btn svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
 
 .ct-bell:hover,
@@ -480,6 +500,33 @@
   text-transform: uppercase;
   color: rgba(255, 255, 255, .75);
 }
+
+.ct-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10 * var(--u)) calc(16 * var(--u));
+  padding: calc(16 * var(--u)) calc(18 * var(--u));
+  border-top: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 138, 128, .06);
+  text-align: center;
+}
+
+.ct-blocked[hidden],
+.ct-blocked-undo[hidden] { display: none; }
+
+.ct-blocked-text {
+  margin: 0;
+  font-family: var(--ui);
+  font-size: max(13px, calc(15 * var(--u)));
+  line-height: 1.4;
+  color: rgba(255, 255, 255, .85);
+  overflow-wrap: anywhere;
+}
+
+.ct-blocked-undo:hover,
+.ct-blocked-undo:focus-visible { background: rgba(255, 255, 255, .16); }
 
 .ct-compose {
   position: relative;
@@ -1037,8 +1084,9 @@
   .ct-room-title { font-size: 17px; }
   .ct-room-head.has-bell::before,
   .ct-room-head.has-del::before { display: none; }
-  .ct-bell, .ct-del, .ct-ban-btn { width: 36px; height: 36px; border-radius: 10px; }
-  .ct-bell svg, .ct-del svg, .ct-ban-btn svg { width: 20px; height: 20px; }
+  .ct-bell, .ct-del, .ct-block, .ct-ban-btn { width: 36px; height: 36px; border-radius: 10px; }
+  .ct-bell svg, .ct-del svg, .ct-block svg, .ct-ban-btn svg { width: 20px; height: 20px; }
+  .ct-blocked { gap: 8px 12px; padding: 12px; }
   .ct-ban-fields { gap: 10px; }
   .ct-ban-term, .ct-ban-reason { padding: 9px 12px; border-radius: 10px; font-size: 14px; }
   .ct-notify-panel {

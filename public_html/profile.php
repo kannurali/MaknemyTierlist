@@ -3,6 +3,7 @@ require_once __DIR__ . '/api/_bootstrap.php';
 require_once __DIR__ . '/api/lib/metrika.php';
 require_once __DIR__ . '/api/lib/profile.php';
 require_once __DIR__ . '/api/lib/telegram.php';
+require_once __DIR__ . '/api/lib/blocks.php';
 
 // Профиль игрока — /profile и /profile?id=<roblox_id> (Figma «профиль», node
 // 244:7400). Разбор решений по вёрстке и данным — в docs/profile-page.md;
@@ -112,6 +113,18 @@ if ($pfSelf) {
     $pfTg = tg_profile_status($pfPdo, tg_config(app_config()), $pfMe);
     if (!$pfTg['on']) { $pfTg = null; }
 }
+// Чёрный список (api/lib/blocks.php). На чужом профиле — кнопка рядом с
+// «Написать»: $pfBlock — заблокирован ли он мной, null — кнопки нет (таблицы
+// на бою ещё нет). На своём — пункт меню, список грузит js/profile-page.js
+// из api/block.php.
+$pfBlock  = null;
+$pfBlocks = false;
+if ($pfState === 'card' && blocks_ready($pfPdo)) {
+    if ($pfSelf) { $pfBlocks = true; }
+    else         { $pfBlock = block_between($pfPdo, $pfMe, $pfWho) === 'me'; }
+}
+$pfBlockKey = $pfBlock ? 'chat.unblock' : 'chat.block';
+
 $pfTgText = '';
 if ($pfTg !== null) {
     $pfTgText = $pfTg['linked']
@@ -167,7 +180,7 @@ $pfTitle = $pfNick !== ''
 <script src="js/protect.js?v=3" fetchpriority="high"></script>
 <script src="js/topbar.js?v=32" defer fetchpriority="high"></script>
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/design-page.css?v=43" /><?php else: ?><link rel="stylesheet" href="css/design-page.css?v=43" /><?php endif; ?>
-<?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/profile.css?v=12" /><?php else: ?><link rel="stylesheet" href="css/profile.css?v=12" /><?php endif; ?>
+<?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/profile.css?v=13" /><?php else: ?><link rel="stylesheet" href="css/profile.css?v=13" /><?php endif; ?>
 <?php if ($pfState === 'card'): ?>
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/trading.css?v=9" /><?php else: ?><link rel="stylesheet" href="css/trading.css?v=9" /><?php endif; ?>
 <?php endif; ?>
@@ -366,7 +379,7 @@ $pfTitle = $pfNick !== ''
 <?php endif; ?>
 
 <?php if ($pfSelf): ?>
-      <nav class="pf-menu" data-i18n-label="profile.menuLabel" aria-label="<?= ta('profile.menuLabel') ?>">
+      <nav class="pf-menu<?= $pfBlocks ? ' has-blocks' : '' ?>" data-i18n-label="profile.menuLabel" aria-label="<?= ta('profile.menuLabel') ?>">
         <button class="pf-menu-toggle" type="button" id="pfMenuToggle"
                 aria-expanded="true" aria-controls="pfMenuList"
                 aria-label="Свернуть меню профиля" title="Свернуть меню профиля">
@@ -374,6 +387,9 @@ $pfTitle = $pfNick !== ''
         </button>
         <ul class="pf-menu-list" id="pfMenuList">
           <li><a class="pf-menu-item" href="<?= u('/chat') ?>" data-i18n="profile.menuChats"><?= te('profile.menuChats') ?></a></li>
+<?php if ($pfBlocks): ?>
+          <li><button class="pf-menu-item" type="button" id="pfBlocksOpen" aria-haspopup="dialog" aria-expanded="false" aria-controls="pfBlocks" data-i18n="profile.menuBlocks"><?= te('profile.menuBlocks') ?></button></li>
+<?php endif; ?>
           <li><a class="pf-menu-item" href="<?= u('/support') ?>" data-i18n="profile.menuHelp"><?= te('profile.menuHelp') ?></a></li>
           <li><button class="pf-menu-item" type="button" id="pfLogout" data-i18n="profile.menuLogout"><?= te('profile.menuLogout') ?></button></li>
           <li><button class="pf-menu-item" type="button" id="pfSwitch" data-i18n="profile.menuSwitch"><?= te('profile.menuSwitch') ?></button></li>
@@ -394,6 +410,13 @@ $pfTitle = $pfNick !== ''
       <p class="pf-write">
         <a class="pf-write-link" href="<?= u('/chat') ?>?to=<?= htmlspecialchars($pfWho, ENT_QUOTES, 'UTF-8') ?>"
            data-i18n="profile.write"><?= te('profile.write') ?></a>
+<?php if ($pfBlock !== null): ?>
+        <button class="pf-block-btn" type="button" id="pfBlock"
+                data-user="<?= htmlspecialchars($pfWho, ENT_QUOTES, 'UTF-8') ?>"
+                data-nick="<?= htmlspecialchars($pfNick, ENT_QUOTES, 'UTF-8') ?>"
+                data-blocked="<?= $pfBlock ? 'true' : 'false' ?>"
+                data-i18n="<?= $pfBlockKey ?>"><?= te($pfBlockKey) ?></button>
+<?php endif; ?>
       </p>
 <?php endif; ?>
 
@@ -685,6 +708,23 @@ $pfTitle = $pfNick !== ''
     </section>
 <?php endif; ?>
 <?php endif; ?>
+<?php if ($pfBlocks): ?>
+    <div class="pf-blocks" id="pfBlocks" hidden>
+      <section class="pf-blocks-box" role="dialog" aria-modal="true" aria-labelledby="pfBlocksTitle">
+        <div class="pf-blocks-head">
+          <h2 class="pf-blocks-title" id="pfBlocksTitle" data-i18n="profile.blocksTitle"><?= te('profile.blocksTitle') ?></h2>
+          <button class="pf-blocks-close" type="button" id="pfBlocksClose"
+                  data-i18n-label="profile.blocksClose" aria-label="<?= ta('profile.blocksClose') ?>"
+                  data-i18n-title="profile.blocksClose" title="<?= ta('profile.blocksClose') ?>">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <p class="pf-blocks-note" data-i18n="profile.blocksNote"><?= te('profile.blocksNote') ?></p>
+        <p class="pf-blocks-state" id="pfBlocksState" role="status" aria-live="polite" hidden></p>
+        <ul class="pf-blocks-list" id="pfBlocksList"></ul>
+      </section>
+    </div>
+<?php endif; ?>
   </main>
 
   <footer class="mk-foot">
@@ -702,7 +742,7 @@ $pfTitle = $pfNick !== ''
   <?= i18n_dict_tag() ?>
   <script src="js/i18n.js?v=84" fetchpriority="high"></script>
   <script src="js/hunt-bar.js?v=2" fetchpriority="high"></script>
-  <script src="js/profile-page.js?v=9" defer></script>
+  <script src="js/profile-page.js?v=10" defer></script>
   <script src="js/profile-chart.js?v=5" defer></script>
 <?php if ($pfTg !== null): ?>
   <script src="js/profile-notify.js?v=2" defer></script>

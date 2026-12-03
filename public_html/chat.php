@@ -46,7 +46,7 @@ header('Cache-Control: no-cache, must-revalidate');
 <script src="js/topbar.js?v=32" defer fetchpriority="high"></script>
 
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/design-page.css?v=43" /><?php else: ?><link rel="stylesheet" href="css/design-page.css?v=43" /><?php endif; ?>
-<?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/chat.css?v=13" /><?php else: ?><link rel="stylesheet" href="css/chat.css?v=13" /><?php endif; ?>
+<?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/chat.css?v=14" /><?php else: ?><link rel="stylesheet" href="css/chat.css?v=14" /><?php endif; ?>
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/halloween.css?v=4" /><?php endif; ?>
 <link rel="stylesheet" href="css/hunt.css?v=9" />
 
@@ -170,6 +170,12 @@ header('Cache-Control: no-cache, must-revalidate');
           </button>
           <h1 class="ct-room-title" id="ctRoomTitle" data-i18n="chat.title"><?= te('chat.title') ?></h1>
 
+          <button class="ct-block" type="button" id="ctBlock" hidden data-blocked="false"
+                  data-i18n-label="chat.block" aria-label="<?= ta('chat.block') ?>"
+                  data-i18n-title="chat.block" title="<?= ta('chat.block') ?>">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="9.5" cy="8" r="3.7" stroke="currentColor" stroke-width="2"/><path d="M3 19.8c.5-3.4 3.1-5.7 6.5-5.7.9 0 1.7.1 2.5.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17.4" cy="16.6" r="4.1" stroke="currentColor" stroke-width="2"/><path d="m14.5 19.5 5.8-5.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+
           <button class="ct-del" type="button" id="ctDelete" hidden
                   data-i18n-label="chat.delete" aria-label="<?= ta('chat.delete') ?>"
                   data-i18n-title="chat.delete" title="<?= ta('chat.delete') ?>">
@@ -223,6 +229,11 @@ header('Cache-Control: no-cache, must-revalidate');
 
         <ol class="ct-log" id="ctLog" role="log" aria-live="polite" aria-relevant="additions"></ol>
         <p class="ct-room-empty" id="ctRoomEmpty" hidden></p>
+
+        <div class="ct-blocked" id="ctBlocked" hidden>
+          <p class="ct-blocked-text" id="ctBlockedText" role="status" aria-live="polite"></p>
+          <button class="ct-notify-off ct-blocked-undo" id="ctUnblock" type="button" hidden data-i18n="chat.unblock"><?= te('chat.unblock') ?></button>
+        </div>
 
         <form class="ct-compose" id="ctCompose" hidden>
           <button class="ct-emoji-btn" type="button" id="ctEmojiBtn"
@@ -379,7 +390,7 @@ header('Cache-Control: no-cache, must-revalidate');
   <script src="js/i18n.js?v=84" fetchpriority="high"></script>
   <script src="js/hunt-bar.js?v=2" fetchpriority="high"></script>
   <script src="js/calc.js?v=9" defer></script>
-  <script src="js/chat-page.js?v=26" defer></script>
+  <script src="js/chat-page.js?v=27" defer></script>
 
 
   <script src="js/news-blocks.js?v=4" fetchpriority="high"></script>

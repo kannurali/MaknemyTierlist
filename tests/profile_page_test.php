@@ -134,6 +134,16 @@ function pf_fixture_db(string $file, array $tables = []): void {
     if (!empty($tables['newsOff'])) {
         $pdo->exec("INSERT INTO tg_prefs (user_id, prices, news) VALUES (900000001, 1, 0)");
     }
+    // Зеркалит docs/migrations/2026-12-04-user-blocks.sql; значение — пары
+    // [кто, кого] заблокировал.
+    if (isset($tables['blocks'])) {
+        $pdo->exec('CREATE TABLE user_blocks (user_id INTEGER NOT NULL, blocked_id INTEGER NOT NULL,
+            created_at INTEGER NOT NULL, PRIMARY KEY (user_id, blocked_id))');
+        foreach ((array)$tables['blocks'] as $pair) {
+            $pdo->prepare('INSERT INTO user_blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)')
+                ->execute([$pair[0], $pair[1], $now]);
+        }
+    }
     if (!empty($tables['picks'])) {
         $pdo->exec('CREATE TABLE title_picks (user_id INTEGER NOT NULL PRIMARY KEY, kind TEXT NOT NULL, updated_at INTEGER NOT NULL)');
         foreach ($tables['picks'] as $uid => $kind) {
@@ -847,6 +857,52 @@ test('удаление аккаунта отделено от остальных
 // «Помощь» на центр обращений). Удаления аккаунта нет, и оно отвечает
 // плашкой «в активной разработке»: клики по [data-soon] ловит js/topbar.js
 // делегированием на документе.
+// Чёрный список (api/lib/blocks.php): на чужом профиле — кнопка рядом с
+// «Написать», на своём — пункт меню и окно со списком. Пока таблицы нет на
+// бою, ни того ни другого нет: кнопка отвечала бы 503 на каждое нажатие.
+test('чёрный список: кнопка в чужом профиле, пункт меню в своём', function () {
+    $none = pf_render('900000001', '900000004');
+    assert_true($none !== null, 'страница отрендерилась');
+    if ($none === null) { return; }
+    assert_eq(0, substr_count($none['html'], 'id="pfBlock"'), 'без таблицы кнопки нет');
+    $self = pf_render('900000001', '');
+    assert_eq(0, substr_count($self['html'], 'id="pfBlocksOpen"'), 'без таблицы пункта меню нет');
+    assert_eq(0, substr_count($self['html'], 'id="pfBlocks"'), 'и окна нет');
+
+    $peer = pf_render('900000001', '900000004', [], ['blocks' => []]);
+    $btn = '';
+    preg_match('/<button class="pf-block-btn"[^>]*>[^<]*<\/button>/', $peer['html'], $m);
+    $btn = $m[0] ?? '';
+    assert_true($btn !== '', 'кнопка есть');
+    assert_true(strpos($btn, 'data-user="900000004"') !== false, 'кого блокировать');
+    assert_true(strpos($btn, 'data-nick="The Fool"') !== false, 'ник для вопроса');
+    assert_true(strpos($btn, 'data-blocked="false"') !== false, 'не заблокирован');
+    assert_true(strpos($btn, 'data-i18n="chat.block">Заблокировать</button>') !== false, 'подпись');
+    $write = strpos($peer['html'], 'class="pf-write-link"');
+    $pos   = strpos($peer['html'], 'class="pf-block-btn"');
+    assert_true($write !== false && $pos > $write
+        && strpos(substr($peer['html'], $write, $pos - $write), '</p>') === false, 'в той же строке, после «Написать»');
+
+    $mine = pf_render('900000001', '900000004', [], ['blocks' => [['900000001', '900000004']]]);
+    assert_true(strpos($mine['html'], 'data-blocked="true"') !== false, 'заблокирован мной');
+    assert_true(strpos($mine['html'], 'data-i18n="chat.unblock">Разблокировать</button>') !== false, 'подпись снятия');
+
+    $theirs = pf_render('900000001', '900000004', [], ['blocks' => [['900000004', '900000001']]]);
+    assert_true(strpos($theirs['html'], 'data-blocked="false"') !== false,
+        'его блок на мою кнопку не влияет: заблокировать его я по-прежнему могу');
+
+    $xss = pf_render('900000001', '900000009', [], ['blocks' => []]);
+    assert_true(strpos($xss['html'], 'data-nick="&lt;script&gt;alert(1)&lt;/script&gt;"') !== false, 'ник экранирован');
+
+    $own = pf_render('900000001', '', [], ['blocks' => []]);
+    assert_eq(0, substr_count($own['html'], 'id="pfBlock"'), 'себя заблокировать нечем');
+    assert_true(strpos($own['html'], 'id="pfBlocksOpen" aria-haspopup="dialog"') !== false, 'пункт меню');
+    assert_true(strpos($own['html'], '<nav class="pf-menu has-blocks"') !== false, 'меню знает про лишний пункт');
+    assert_true(strpos($own['html'], '<div class="pf-blocks" id="pfBlocks" hidden>') !== false, 'окно спрятано до нажатия');
+    $peerSelf = pf_render('900000001', '900000004', [], ['blocks' => []]);
+    assert_eq(0, substr_count($peerSelf['html'], 'id="pfBlocksOpen"'), 'на чужом профиле пункта нет');
+});
+
 test('в меню профиля работает то, что работает, и помечено то, что нет', function () use ($PUB) {
     $s  = pf_read($PUB . '/profile.php');
     $js = pf_read($PUB . '/js/profile-page.js');
@@ -854,7 +910,9 @@ test('в меню профиля работает то, что работает,
     assert_true(!empty($m), 'список меню найден');
 
     $n = preg_match_all('/<(?:button|a) class="pf-menu-item"/', $m[0]);
-    assert_eq(5, $n, 'пять пунктов из макета');
+    assert_eq(6, $n, 'пять пунктов из макета и чёрный список');
+    assert_true((bool)preg_match('/<\?php if \(\$pfBlocks\): \?>\s*<li><button class="pf-menu-item" type="button" id="pfBlocksOpen"/', $m[0]),
+        'чёрный список — рабочая кнопка и только когда его таблица на месте');
     assert_true(strpos($m[0], '<a class="pf-menu-item" href="/chat" data-i18n="profile.menuChats">') !== false,
         '«Чаты» ведут на /chat');
     assert_true(strpos($m[0], '<a class="pf-menu-item" href="/support" data-i18n="profile.menuHelp">') !== false,
