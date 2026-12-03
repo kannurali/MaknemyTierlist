@@ -128,7 +128,8 @@ function cm_games_tick(PDO $pdo, array $cfg, callable $send, int $now): int {
         if ($ctx !== null) { cm_edit($ctx, (int)$o['msg_id'], cm_t('offer_expired')); }
         $n++;
     }
-    return $n + cm_duel_tick($pdo, $cfg, $send, $now) + cm_chess_tick($pdo, $cfg, $send, $now);
+    return $n + cm_duel_tick($pdo, $cfg, $send, $now) + cm_chess_tick($pdo, $cfg, $send, $now)
+        + cm_mafia_tick($pdo, $cfg, $send, $now);
 }
 
 // --------------------------------------------------------------------------

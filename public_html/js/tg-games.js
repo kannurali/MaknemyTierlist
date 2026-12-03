@@ -15,10 +15,13 @@
   var FRUIT_ICON = "assets/snake/buddha.webp";
   var KNIGHT = "assets/games/knight.svg";
   var TONGUE = "#ff3d5e";
+  var TOWN = [[0, 30, 12], [28, 22, 16], [48, 34, 10], [80, 24, 15], [102, 30, 11], [130, 22, 17], [150, 36, 12], [184, 24, 16], [206, 30, 10], [234, 22, 14], [254, 34, 11], [286, 26, 16], [310, 30, 12], [338, 22, 18], [358, 36, 14], [392, 26, 23], [416, 34, 32], [448, 24, 50], [470, 36, 40], [504, 24, 62], [526, 34, 48]];
+  var EYE = { bld: 18, row: 1, col: 2 };
   var ICONS = {
     cup: ["M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0V4z", "M7.5 6H5v1a3 3 0 0 0 3 3", "M16.5 6H19v1a3 3 0 0 1-3 3", "M12 13v5", "M8.5 20h7"],
     close: ["M6.5 6.5l11 11", "M17.5 6.5l-11 11"],
     play: ["M8.5 6.2v11.6L18 12z"],
+    chat: ["M4.5 5.5h15A1.5 1.5 0 0 1 21 7v8.6a1.5 1.5 0 0 1-1.5 1.5h-8.2L7 20.4v-3.3H4.5A1.5 1.5 0 0 1 3 15.6V7a1.5 1.5 0 0 1 1.5-1.5z", "M7.6 10.2h8.8", "M7.6 13.4h5.4"],
     chip: ["M9 2.8v3", "M15 2.8v3", "M9 18.2v3", "M15 18.2v3", "M2.8 9h3", "M2.8 15h3", "M18.2 9h3", "M18.2 15h3", "M8.4 5.8h7.2a2.6 2.6 0 0 1 2.6 2.6v7.2a2.6 2.6 0 0 1-2.6 2.6H8.4a2.6 2.6 0 0 1-2.6-2.6V8.4a2.6 2.6 0 0 1 2.6-2.6z", "M10.4 10.4h3.2v3.2h-3.2z"]
   };
   var LEVELS = [
@@ -66,6 +69,10 @@
     chessPlay: "Играть со Stockfish",
     chessEmpty: "Пока никто не обыграл бота",
     chessNotIn: "Тебя пока нет в топе — обыграй бота",
+    mafia: "Мафия",
+    mafiaLead: "4\u201316 игроков, роли тайные: мафия, доктор, комиссар\u2026",
+    mafiaDesc: "Открой комнату в\u00a0чате группы словом",
+    mafiaWord: "мафия",
     winForms: ["победа", "победы", "побед"],
     play: "Играть",
     top: "Топ",
@@ -1227,6 +1234,88 @@
     return card;
   }
 
+  function townArt() {
+    var s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", "0 0 560 72");
+    s.setAttribute("preserveAspectRatio", "xMaxYMax slice");
+    s.setAttribute("aria-hidden", "true");
+    s.setAttribute("focusable", "false");
+    s.setAttribute("class", "tgm-town");
+    function shape(tag, attrs, cls) {
+      var n = document.createElementNS(NS, tag);
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, String(attrs[k])); }
+      }
+      n.setAttribute("class", cls);
+      return n;
+    }
+    var eye = null;
+    for (var i = 0; i < TOWN.length; i++) {
+      var b = TOWN[i];
+      var top = 72 - b[2];
+      s.appendChild(shape("rect", { x: b[0], y: top, width: b[1], height: b[2] + 1 }, "tgm-bld"));
+      if (i === 19) {
+        s.appendChild(shape("rect", { x: b[0] + 11, y: 0, width: 2, height: top }, "tgm-bld"));
+      }
+      var row = 0;
+      for (var y = top + 5; y + 4 <= 68; y += 7) {
+        var col = 0;
+        for (var x = b[0] + 4; x + 3 <= b[0] + b[1] - 3; x += 6) {
+          if (i === EYE.bld && row === EYE.row && col === EYE.col) {
+            eye = { x: x, y: y };
+          } else {
+            var k2 = (i * 7 + row * 5 + col * 3) % 9;
+            s.appendChild(shape("rect", { x: x, y: y, width: 3, height: 4 }, k2 === 0 || k2 === 5 ? "tgm-win is-lit" : "tgm-win"));
+          }
+          col++;
+        }
+        row++;
+      }
+    }
+    if (eye) {
+      var glow = shape("g", {}, "tgm-eye-glow");
+      glow.appendChild(shape("circle", { cx: eye.x + 1.5, cy: eye.y + 2, r: 11 }, "tgm-glow-1"));
+      glow.appendChild(shape("circle", { cx: eye.x + 1.5, cy: eye.y + 2, r: 6 }, "tgm-glow-2"));
+      s.appendChild(glow);
+      s.appendChild(shape("rect", { x: eye.x, y: eye.y, width: 3, height: 4 }, "tgm-win is-eye"));
+    }
+    return s;
+  }
+
+  function buildMafia() {
+    var card = el("section", "tgm-card tgm-mafia");
+    card.setAttribute("aria-labelledby", "tgm-t-mafia");
+    var art = el("div", "tgm-art tgm-mafia-art");
+    var moon = el("span", "tgm-moon");
+    moon.setAttribute("aria-hidden", "true");
+    art.appendChild(moon);
+    art.appendChild(townArt());
+    var cap = el("div", "tgm-cap");
+    var h = el("h2", "tgm-name", T.mafia);
+    h.id = "tgm-t-mafia";
+    cap.appendChild(h);
+    cap.appendChild(el("p", "tgm-desc", T.mafiaLead));
+    art.appendChild(cap);
+    card.appendChild(art);
+    var bodyEl = el("div", "tgm-body tgm-mafia-body");
+    var p = el("p", "tgm-mafia-how");
+    var ico = el("span", "tgm-mafia-ico");
+    ico.setAttribute("aria-hidden", "true");
+    ico.appendChild(svgIcon(ICONS.chat));
+    p.appendChild(ico);
+    var line = el("span", "tgm-mafia-text");
+    line.appendChild(document.createTextNode(T.mafiaDesc + " "));
+    var word = el("span", "tgm-word");
+    word.appendChild(el("span", "tgm-q", "\u00ab"));
+    word.appendChild(document.createTextNode(T.mafiaWord));
+    word.appendChild(el("span", "tgm-q", "\u00bb"));
+    line.appendChild(word);
+    p.appendChild(line);
+    bodyEl.appendChild(p);
+    card.appendChild(bodyEl);
+    return card;
+  }
+
   function buildSheet() {
     var wrap = el("div", "tgm-sheet");
     wrap.hidden = true;
@@ -1307,6 +1396,7 @@
     col.appendChild(buildGame("snake"));
     col.appendChild(buildGame("blocks"));
     col.appendChild(buildChess());
+    col.appendChild(buildMafia());
     root.appendChild(col);
     root.appendChild(buildSheet());
     syncLevels();
