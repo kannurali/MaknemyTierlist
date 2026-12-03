@@ -35,6 +35,10 @@ const CM_MAFIA_TEAM  = ['mafia', 'don'];
 const CM_MAFIA_ROLES = ['mafia', 'don', 'doctor', 'cop', 'maniac', 'lover', 'civ'];
 const CM_MAFIA_ACTS_PER_HOUR = 300;
 const CM_MAFIA_PHOTOS_PER_HOUR = 30;
+const CM_MAFIA_CHANS = ['all', 'mafia'];
+const CM_MAFIA_SAY_MAX = 300;
+const CM_MAFIA_SAY_PER_MIN = 20;
+const CM_MAFIA_CHAT_LAST = 200;
 
 // --------------------------------------------------------------------------
 //  Правила
@@ -411,6 +415,45 @@ function mf_apply(array $g, array $user, array $body, int $nowMs, callable $rand
     return ['phase', null];
 }
 
+// Чат комнаты. Писать: в лобби — всем вошедшим, днём и в голосование —
+// живым; ночью общий чат молчит, а мафия (Мафия и Дон) пишет в свой.
+// Выбывшие и зрители только читают. После конца партии переписка стирается.
+function mf_talk(array $g, int $uid): array {
+    $k = mf_idx($g, $uid);
+    if ($k < 0) { return []; }
+    $p = $g['players'][$k];
+    switch ($g['phase']) {
+        case 'lobby':
+            return ['all'];
+        case 'day':
+        case 'vote':
+            return $p['alive'] ? ['all'] : [];
+        case 'night':
+            return $p['alive'] && mf_team($p['role']) ? ['mafia'] : [];
+    }
+    return [];
+}
+
+// Что видно: общий чат — всем, кто открыл комнату; чат мафии — её команде,
+// в том числе выбывшим.
+function mf_hear(array $g, int $uid): array {
+    if ($g['phase'] === 'done') { return []; }
+    $k = mf_idx($g, $uid);
+    return $k >= 0 && $g['phase'] !== 'lobby' && mf_team($g['players'][$k]['role']) ? ['all', 'mafia'] : ['all'];
+}
+
+// Почему нельзя написать в $chan: '' — можно.
+function mf_say_error(array $g, int $uid, string $chan): string {
+    if ($g['phase'] === 'done') { return 'over'; }
+    if (!in_array($chan, CM_MAFIA_CHANS, true)) { return 'chan'; }
+    $k = mf_idx($g, $uid);
+    if ($k < 0) { return 'player'; }
+    if (in_array($chan, mf_talk($g, $uid), true)) { return ''; }
+    if (!$g['players'][$k]['alive']) { return 'dead'; }
+    $team = $g['phase'] !== 'lobby' && mf_team($g['players'][$k]['role']);
+    return $chan === 'mafia' && !$team ? 'chan' : 'phase';
+}
+
 // --------------------------------------------------------------------------
 //  Хранение
 // --------------------------------------------------------------------------
@@ -418,6 +461,7 @@ function mf_apply(array $g, array $user, array $body, int $nowMs, callable $rand
 function cm_mafia_ready(PDO $pdo): bool {
     try {
         $pdo->query('SELECT 1 FROM cm_mafia LIMIT 1');
+        $pdo->query('SELECT 1 FROM cm_mafia_chat LIMIT 1');
         return true;
     } catch (PDOException $e) {
         return false;
@@ -517,7 +561,10 @@ function cm_mafia_do(PDO $pdo, int $id, ?array $user, ?array $body, int $nowMs, 
         if (!$changed) { return [$err, $g, []]; }
         if (!cm_mafia_save($pdo, $g, $n)) { continue; }
         $n = cm_mafia_get($pdo, $id);
-        if ($g['phase'] !== 'done' && $n['phase'] === 'done') { cm_mafia_score($pdo, $n); }
+        if ($g['phase'] !== 'done' && $n['phase'] === 'done') {
+            cm_mafia_score($pdo, $n);
+            cm_mafia_chat_drop($pdo, $id);
+        }
         return [$err, $n, array_slice($n['log'], count($g['log']))];
     }
     return ['busy', cm_mafia_get($pdo, $id), []];
@@ -574,9 +621,83 @@ function cm_mafia_view(array $g, int $uid, int $nowMs): array {
         'me' => $me === null ? null : ['id' => $uid, 'role' => $lobby ? null : $me['role'], 'alive' => $me['alive'],
                                        'canVote' => $g['phase'] === 'vote' && in_array('vote', mf_actions($g, $me), true)],
         'players' => $players, 'acts' => $acts, 'team' => $team,
+        'talk' => mf_talk($g, $uid), 'hear' => mf_hear($g, $uid),
         'votes' => $votes ? $votes : new stdClass(), 'seen' => $seen, 'log' => $g['log'],
         'winner' => $done ? $g['winner'] : null,
     ];
+}
+
+// --------------------------------------------------------------------------
+//  Чат комнаты
+// --------------------------------------------------------------------------
+
+// Текст сообщения: одна строка без управляющих символов, не длиннее
+// CM_MAFIA_SAY_MAX. Ссылки (кроме своего сайта) и слова из /admin/chat-filter
+// прячутся сразу при записи: переписка живёт одну партию, исходник модератору
+// не понадобится. '' — писать нечего.
+function cm_mafia_text(string $text, array $rules): string {
+    if (!mb_check_encoding($text, 'UTF-8')) { return ''; }
+    $t = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $text);
+    $t = trim((string)preg_replace('/\s{2,}/u', ' ', (string)$t));
+    if ($t === '') { return ''; }
+    $t = mb_substr($t, 0, CM_MAFIA_SAY_MAX);
+    $f = chat_filter_fold($t);
+    $c = $f === null ? null : chat_filter_links($f);
+    $w = $c === null ? null : chat_filter_words($c, $rules);
+    if ($w === null) { return CHAT_LINK_CUT; }
+    return $c === $f && $w === $c ? $t : $w;
+}
+
+/**
+ * Сообщение $user в канал $chan ('all' — общий, 'mafia' — тайный) комнаты $g.
+ * Ответ — [ошибка, сообщение]: 'over', 'chan', 'player', 'dead', 'phase',
+ * 'empty'. Если партия кончилась, пока писали, строка тут же стирается.
+ */
+function cm_mafia_say(PDO $pdo, array $g, array $user, string $chan, string $text, int $nowMs): array {
+    $uid = (int)($user['id'] ?? 0);
+    $err = mf_say_error($g, $uid, $chan);
+    if ($err !== '') { return [$err, null]; }
+    $body = cm_mafia_text($text, chat_filter_rules($pdo));
+    if ($body === '') { return ['empty', null]; }
+    $name = mb_substr($g['players'][mf_idx($g, $uid)]['name'], 0, 64);
+    $pdo->prepare('INSERT INTO cm_mafia_chat (game_id, chan, user_id, name, body, at_ms) VALUES (:g, :c, :u, :n, :b, :at)')
+        ->execute([':g' => $g['id'], ':c' => $chan, ':u' => $uid, ':n' => $name, ':b' => $body, ':at' => $nowMs]);
+    $mid = (int)$pdo->lastInsertId();
+    $st = $pdo->prepare('SELECT phase FROM cm_mafia WHERE id = :id');
+    $st->execute([':id' => $g['id']]);
+    if ($st->fetchColumn() === 'done') {
+        $pdo->prepare('DELETE FROM cm_mafia_chat WHERE id = :id')->execute([':id' => $mid]);
+        return ['over', null];
+    }
+    return ['', ['id' => $mid, 'from' => $uid, 'name' => $name, 'chan' => $chan, 'text' => $body, 'at' => $nowMs]];
+}
+
+// Переписка глазами $uid: сообщения новее $after (0 — последние
+// CM_MAFIA_CHAT_LAST) из каналов, которые ему видны, по порядку.
+function cm_mafia_chat(PDO $pdo, array $g, int $uid, int $after): array {
+    $hear = mf_hear($g, $uid);
+    if (!$hear) { return []; }
+    $chan = in_array('mafia', $hear, true) ? "chan IN ('all', 'mafia')" : "chan = 'all'";
+    $cols = 'SELECT id, chan, user_id, name, body, at_ms FROM cm_mafia_chat WHERE game_id = :g AND ' . $chan;
+    if ($after > 0) {
+        $st = $pdo->prepare($cols . ' AND id > :a ORDER BY id LIMIT ' . CM_MAFIA_CHAT_LAST);
+        $st->execute([':g' => $g['id'], ':a' => $after]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $st = $pdo->prepare($cols . ' ORDER BY id DESC LIMIT ' . CM_MAFIA_CHAT_LAST);
+        $st->execute([':g' => $g['id']]);
+        $rows = array_reverse($st->fetchAll(PDO::FETCH_ASSOC));
+    }
+    $out = [];
+    foreach ($rows as $r) {
+        $out[] = ['id' => (int)$r['id'], 'from' => (int)$r['user_id'], 'name' => (string)$r['name'],
+                  'chan' => (string)$r['chan'], 'text' => (string)$r['body'], 'at' => (int)$r['at_ms']];
+    }
+    return $out;
+}
+
+function cm_mafia_chat_drop(PDO $pdo, int $id): void {
+    $pdo->prepare('DELETE FROM cm_mafia_chat WHERE game_id = :g')->execute([':g' => $id]);
 }
 
 // --------------------------------------------------------------------------
@@ -694,6 +815,8 @@ function cm_mafia_tick(PDO $pdo, array $cfg, callable $send, int $now): int {
         cm_mafia_announce($pdo, $cfg, $send, $g, $events, $now);
         $n++;
     }
+    // Строки, записанные в миг конца партии, мимо cm_mafia_chat_drop.
+    $pdo->exec("DELETE FROM cm_mafia_chat WHERE game_id IN (SELECT id FROM cm_mafia WHERE phase = 'done')");
     return $n;
 }
 

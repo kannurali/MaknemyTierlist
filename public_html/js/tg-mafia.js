@@ -35,7 +35,11 @@
     eye: ["M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
     users: ["M9 11.4a3.4 3.4 0 1 0 0-6.8 3.4 3.4 0 0 0 0 6.8z", "M2.8 19.4c.6-3.3 3.1-5.4 6.2-5.4s5.6 2.1 6.2 5.4", "M15.6 4.8a3.3 3.3 0 0 1 0 6.4", "M17.6 14.3c2 .7 3.3 2.5 3.7 5.1"],
     wifi: ["M3 9.5a13 13 0 0 1 18 0", "M6.5 13a8 8 0 0 1 11 0", "M10 16.5a3 3 0 0 1 4 0", "M4 4l16 16"],
-    cup: ["M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0V4z", "M7.5 6H5v1a3 3 0 0 0 3 3", "M16.5 6H19v1a3 3 0 0 1-3 3", "M12 13v5", "M8.5 20h7"]
+    cup: ["M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0V4z", "M7.5 6H5v1a3 3 0 0 0 3 3", "M16.5 6H19v1a3 3 0 0 1-3 3", "M12 13v5", "M8.5 20h7"],
+    ask: ["M9.3 9.2a2.8 2.8 0 1 1 4 2.6c-.8.4-1.3 1.1-1.3 2v.8", "M12 17.6v.1"],
+    lock: ["M7.6 10.6V8a4.4 4.4 0 0 1 8.8 0v2.6", "M6 10.6h12v9.4H6z", "M12 14.4v2"],
+    send: ["M20.6 3.4 3.6 10.3l7 2.9 2.9 7z", "M20.6 3.4l-10 9.8"],
+    down: ["M12 5v13.4", "M6.6 13 12 18.4l5.4-5.4"]
   };
 
   var ROLES = {
@@ -55,6 +59,157 @@
     cop: { tag: "комиссар", line: "Комиссар", tone: "maniac" },
     not_cop: { tag: "не\u00a0комиссар", line: "не\u00a0Комиссар", tone: "mute" }
   };
+
+  var HEART = "M12 19.8s-7.6-4.5-7.6-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.6 2.6c0 5.7-7.6 10.2-7.6 10.2z";
+  var SPARK = "M0-7 1.3-1.3 7 0 1.3 1.3 0 7-1.3 1.3-7 0-1.3-1.3z";
+  var ART = {
+    mafia: [
+      ["circle", [100, 66, 58], "k1 o30"],
+      ["circle", [100, 66, 45], "k1 o55"],
+      ["path", "M141 74c-5-7 4-12-1-19s4-12-1-19", "ln s3 o40"],
+      ["path", "M24 150c4-30 31-47 60-51h32c29 4 56 21 60 51z", "k0"],
+      ["path", "M84 99 100 128 78 150H56c5-24 14-42 28-51z", "k5"],
+      ["path", "M116 99 100 128 122 150h22c-5-24-14-42-28-51z", "k5"],
+      ["path", "M88 99h24l-12 24z", "k4"],
+      ["path", "M97.4 102h5.2l2.4 19-5 7-5-7z", "k2"],
+      ["rect", [90, 82, 20, 20], "k0"],
+      ["ellipse", [100, 72, 19, 22], "k0"],
+      ["g", "", "eyes", [["circle", [93.5, 69, 1.8], "k2"], ["circle", [106.5, 69, 1.8], "k2"]]],
+      ["ellipse", [100, 57.5, 45, 8.5], "k0"],
+      ["path", "M71 57c0-19 8-31 21-30l8 5 8-5c13-1 21 11 21 30z", "k0"],
+      ["path", "M71.4 50h57.2l.4 7H71z", "k2"],
+      ["path", "M55 57.5a45 8.5 0 0 0 90 0z", "k0"],
+      ["path", "M58 55.5c22-4 62-4 84 0", "ln s3 o30"],
+      ["rect", [111, 80.5, 27, 5, 2.2], "k3"],
+      ["rect", [114, 80.5, 3, 5], "k2"],
+      ["circle", [138.5, 83, 2.8], "k6 ember"],
+      ["g", "", "fx fx-smoke", [["circle", [140, 76, 9], "k3 o35"], ["circle", [140, 76, 5], "k3 o50"]]],
+      ["g", "", "fx fx-smoke is-2", [["circle", [137, 70, 7], "k3 o35"], ["circle", [137, 70, 4], "k3 o50"]]],
+      ["g", "", "fx fx-smoke is-3", [["circle", [143, 66, 8], "k3 o30"], ["circle", [143, 66, 4], "k3 o45"]]]
+    ],
+    don: [
+      ["circle", [100, 66, 58], "k1 o30"],
+      ["circle", [100, 66, 46], "k1 o55"],
+      ["circle", [100, 66, 58], "ln s2 o35"],
+      ["ellipse", [100, 54, 54, 10.5], "k0"],
+      ["path", "M66 54c0-23 10-37 25-36l9 6 9-6c15-1 25 13 25 36z", "k0"],
+      ["path", "M66.5 45h67l.5 9H66z", "k2"],
+      ["path", "M46 54a54 10.5 0 0 0 108 0z", "k0"],
+      ["path", "M50 52c26-5 74-5 100 0", "ln s3 o30"],
+      ["circle", [100, 113, 21], "ln s2 w7"],
+      ["path", "M84 101a21 21 0 0 1 10-9", "ln s4 o60"],
+      ["ellipse", [100, 90, 19, 11.5], "k2"],
+      ["ellipse", [100, 90, 13.5, 7.5], "k6"],
+      ["path", "M93.5 93.5l1-5 3 2.6 2.5-4.4 2.5 4.4 3-2.6 1 5z", "k3"],
+      ["g", "translate(54 100)", "", [["g", "", "spark", [["path", SPARK, "k3"]]]]],
+      ["g", "translate(148 86) scale(.8)", "", [["g", "", "spark is-2", [["path", SPARK, "k3"]]]]],
+      ["g", "translate(150 124) scale(.6)", "", [["g", "", "spark is-3", [["path", SPARK, "k3"]]]]]
+    ],
+    doctor: [
+      ["circle", [100, 62, 56], "k1 o30"],
+      ["circle", [100, 62, 43], "k1 o50"],
+      ["path", "M-20 120H50l6-9 7 18 9-40 10 46 7-15h131", "ln s3 w3 o70"],
+      ["path", "M-20 120H50l6-9 7 18 9-40 10 46 7-15h131", "ln s4 w5 fx fx-ecg"],
+      ["g", "", "cross", [
+        ["rect", [89, 27, 28, 76, 6], "k0 o35"],
+        ["rect", [65, 51, 76, 28, 6], "k0 o35"],
+        ["rect", [86, 24, 28, 76, 6], "k4"],
+        ["rect", [62, 48, 76, 28, 6], "k4"],
+        ["path", "M92 30h10", "ln s3 o60"]
+      ]],
+      ["g", "translate(150 36) scale(.55)", "", [["g", "", "spark", [["path", SPARK, "k4 o70"]]]]],
+      ["g", "translate(46 44) scale(.45)", "", [["g", "", "spark is-2", [["path", SPARK, "k4 o60"]]]]]
+    ],
+    cop: [
+      ["path", "M-8-4h24l100 158H78z", "k4 o08"],
+      ["path", "M208-4h-24L84 154h38z", "k4 o08"],
+      ["circle", [100, 64, 52], "k1 o40"],
+      ["path", "M103 21l36 13c0 40-13 66-36 80-23-14-36-40-36-80z", "k0 o35"],
+      ["path", "M100 18l36 13c0 40-13 66-36 80-23-14-36-40-36-80z", "k3"],
+      ["path", "M100 27l28 10c0 33-10 54-28 66-18-12-28-33-28-66z", "k5"],
+      ["path", "M100 45 104.1 56.3 116.2 56.7 106.7 64.2 110 75.8 100 69 90 75.8 93.3 64.2 83.8 56.7 95.9 56.3z", "k2 star"],
+      ["g", "rotate(45 151 119)", "", [["rect", [151, 114.5, 32, 9, 4.5], "k0"], ["rect", [151, 114.5, 7, 9, 2], "k2"]]],
+      ["circle", [138, 106, 19], "k4 o20"],
+      ["circle", [138, 106, 19], "ln s4 w5"],
+      ["path", "M126 99a14 14 0 0 1 9-7", "ln s4 o80"]
+    ],
+    maniac: [
+      ["circle", [100, 66, 58], "k1 o30"],
+      ["circle", [100, 66, 45], "k1 o50"],
+      ["path", "M74 117 150 26c5-4 10 0 6 6L86 128z", "k6"],
+      ["path", "M150 26c5-4 10 0 6 6", "ln s4 o70"],
+      ["g", "rotate(-48 70 128)", "", [["rect", [46, 123, 30, 10, 4], "k0"], ["rect", [74, 119, 5, 18, 2], "k5"]]],
+      ["path", "M67 64H44M133 64h23", "ln s0 w3"],
+      ["ellipse", [100, 70, 33, 42], "k4"],
+      ["path", "M100 28a33 42 0 0 1 0 84z", "k3 o35"],
+      ["path", "M79 56l15 5-2 9-13-2z", "k0"],
+      ["path", "M121 56l-15 5 2 9 13-2z", "k0"],
+      ["path", "M86 38l7 6-7 3zM114 38l-7 6 7 3z", "k2"],
+      ["path", "M100 66v13", "ln s0 o40"],
+      ["circle", [92, 91, 1.9], "k0"], ["circle", [100, 94, 1.9], "k0"], ["circle", [108, 91, 1.9], "k0"],
+      ["circle", [96, 100, 1.9], "k0"], ["circle", [104, 100, 1.9], "k0"],
+      ["circle", [79, 82, 1.9], "k0"], ["circle", [121, 82, 1.9], "k0"],
+      ["circle", [83, 90, 1.9], "k0"], ["circle", [117, 90, 1.9], "k0"]
+    ],
+    lover: [
+      ["circle", [100, 66, 58], "k1 o30"],
+      ["circle", [100, 66, 45], "k1 o45"],
+      ["g", "translate(140 22) scale(1.1)", "", [["path", HEART, "k3 o70"]]],
+      ["g", "translate(150 96) scale(.8)", "", [["path", HEART, "k3 o55"]]],
+      ["g", "translate(30 30) scale(.9)", "", [["path", HEART, "k3 o50"]]],
+      ["g", "", "lips", [
+        ["path", "M56 70c13-15 27-20 38-12 3 2 5 3 6 3s3-1 6-3c11-8 25-3 38 12-14 3-29 5-44 5s-30-2-44-5z", "k2"],
+        ["path", "M56 70c14 3 29 5 44 5s30-2 44-5c-10 20-26 30-44 30S66 90 56 70z", "k5"],
+        ["path", "M56 70c14 4 29 6 44 6s30-2 44-6", "ln s0 o55"],
+        ["ellipse", [114, 86, 10, 3.6], "k4 o45"],
+        ["path", "M72 63c6-4 13-5 18-3", "ln s4 o40"]
+      ]],
+      ["path", "M46 128c14 7 30 12 50 16", "ln s6 w3"],
+      ["path", "M66 134c2-9 10-13 18-11-3 8-10 12-18 11z", "k6"],
+      ["circle", [40, 121, 13], "k2"],
+      ["path", "M34 119c0-5 5-8 9-6s5 7 1 9-6-1-5-3", "ln s0 o45"],
+      ["path", "M29 116c2-7 9-11 16-9", "ln s4 o35"]
+    ],
+    civ: [
+      ["circle", [22, 20, 1.3], "k4 o60"], ["circle", [44, 38, 1], "k4 o50"], ["circle", [176, 18, 1.4], "k4 o60"],
+      ["circle", [190, 46, 1], "k4 o50"], ["circle", [138, 12, 1.1], "k4 o50"],
+      ["circle", [84, 98, 42], "k2 o15 glow"],
+      ["rect", [-20, 128, 240, 22], "k0"],
+      ["rect", [120, 40, 11, 26], "k5"],
+      ["path", "M126 37c-4-5 3-9-1-14", "ln s3 o35"],
+      ["rect", [58, 74, 80, 56], "k5"],
+      ["path", "M50 78 98 38l48 40z", "k0"],
+      ["rect", [70, 86, 26, 24, 2], "k2 win"],
+      ["path", "M83 86v24M70 98h26", "ln s5 w3"],
+      ["rect", [106, 96, 18, 34, 2], "k0"],
+      ["circle", [120, 114, 1.6], "k2"],
+      ["circle", [162, 58, 22], "k2 o15 glow"],
+      ["rect", [160, 62, 4, 68], "k0"],
+      ["path", "M154 62h16l-3-10h-10z", "k0"],
+      ["rect", [158, 54, 8, 7], "k2 lamp"],
+      ["path", "M152 52h20l-10-7z", "k0"]
+    ]
+  };
+  var DECK = ["civ", "doctor", "cop", "lover", "maniac", "don", "mafia", "civ"];
+  var FX = {
+    mafia: ["flash"],
+    don: ["sheen"],
+    doctor: ["ring", "ring is-2"],
+    cop: ["beam"],
+    maniac: ["cut", "cut is-2", "cut is-3"],
+    lover: [],
+    civ: ["dawn"]
+  };
+  var BUZZ = {
+    mafia: [["impact", "heavy", 0], ["impact", "heavy", 150]],
+    don: [["impact", "heavy", 0], ["note", "success", 280]],
+    doctor: [["impact", "medium", 0], ["impact", "light", 180], ["impact", "medium", 520], ["impact", "light", 700]],
+    cop: [["impact", "rigid", 0], ["impact", "light", 240]],
+    maniac: [["impact", "heavy", 0], ["impact", "rigid", 90], ["impact", "rigid", 180]],
+    lover: [["impact", "soft", 0], ["impact", "soft", 170]],
+    civ: [["impact", "medium", 0], ["note", "success", 300]]
+  };
+  var FX_MS = 1500;
 
   var T = {
     title: "Мафия",
@@ -87,7 +242,7 @@
     outSub: "Игра начнётся, когда создатель нажмёт «Начать игру».",
     fullTitle: "Мест нет",
     fullSub: "В комнате уже 16 игроков.",
-    lobbyHint: "Обсуждение пойдёт в\u00a0чате группы, а\u00a0здесь\u00a0— роли, ходы и\u00a0голоса.",
+    lobbyHint: "Обсуждение\u00a0— в\u00a0чате комнаты, кнопка внизу экрана. Здесь\u00a0же роли, ходы и\u00a0голоса.",
     join: "Войти в\u00a0игру",
     noSeats: "Мест нет",
     leaveRoom: "Выйти из\u00a0комнаты",
@@ -119,7 +274,7 @@
     sleepSub: "Ваша роль ночью не\u00a0ходит. Утром узнаете, кого не\u00a0стало.",
     calm: "Этой ночью никто не\u00a0погиб",
     victim: "Жертва ночи",
-    chatTitle: "Обсуждение\u00a0— в\u00a0чате группы",
+    chatTitle: "Обсуждение\u00a0— в\u00a0чате комнаты",
     chatLead: "Спорьте, кто врёт. Вы ведёте день\u00a0— можете сразу перейти к\u00a0голосованию.",
     chatWait: "Спорьте, кто врёт. Голосование начнётся по\u00a0таймеру.",
     next: "Дальше\u00a0— к\u00a0голосованию",
@@ -188,7 +343,40 @@
     fail: "Не получилось\u00a0— попробуйте ещё раз",
     outAria: { night: "жертва ночи", vote: "изгнание", left: "выход из\u00a0игры" },
     picked: "выбран",
-    chosen: "ваш выбор"
+    chosen: "ваш выбор",
+    chat: {
+      title: "Чат комнаты",
+      btn: "Чат",
+      all: "Общий",
+      mafia: "Мафия",
+      close: "Закрыть чат",
+      send: "Отправить",
+      ph: "Сообщение",
+      phMafia: "Сообщение своим",
+      me: "Вы: ",
+      fresh: "Новые сообщения",
+      secret: "Тайный чат: его видят только Мафия и\u00a0Дон",
+      lobby: "Сбор игроков",
+      empty: { all: "Здесь пока тихо. Напишите первым!", mafia: "Тайный чат пуст. Ночью договоритесь, кого убрать." },
+      why: {
+        guest: "Писать могут игроки комнаты",
+        dead: "Выбывшие только читают",
+        night: "Ночью город спит\u00a0— общий чат молчит",
+        secret: "Тайный чат\u00a0— только ночью",
+        none: "Сейчас писать нельзя"
+      },
+      gone: "Чат партии удалён\u00a0— после матча история не\u00a0хранится",
+      newForms: ["новое", "новых", "новых"],
+      err: {
+        over: "Игра уже закончилась",
+        chan: "В\u00a0этот чат писать нельзя",
+        player: "Писать могут игроки комнаты",
+        dead: "Выбывшие только читают",
+        phase: "Сейчас в\u00a0этот чат писать нельзя",
+        empty: "Пустое сообщение: ссылки чат вырезает",
+        rate: "Не так быстро\u00a0— не\u00a0больше 20 сообщений в\u00a0минуту"
+      }
+    }
   };
 
   var gameId = 0;
@@ -218,6 +406,9 @@
   var lastTime = "";
   var lastColor = "";
   var calm = false;
+  var CHAT_MAX = 400;
+  var NICK = ["#7ab0ff", "#4fd1c5", "#ffb86b", "#76c6ff", "#5ee0a0", "#a9bdd9", "#8cb4ff", "#45d3bf"];
+  var chat = { list: [], has: {}, last: 0, open: false, tab: "all", seen: null, gone: false, busy: false, shown: "", shownId: 0, prev: null };
   var mq = null;
   try { mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null; } catch (e) { mq = null; }
   calm = !!(mq && mq.matches);
@@ -392,6 +583,8 @@
   function post(body) {
     body.init = tg.initData;
     body.game = gameId;
+    var talk = body.photos !== true;
+    if (talk) { body.chat = chat.last; }
     var p;
     try {
       p = window.fetch(API, {
@@ -406,7 +599,9 @@
     }
     return p.then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) {
-        return { status: r.status, data: j && typeof j === "object" ? j : {} };
+        var d = j && typeof j === "object" ? j : {};
+        if (talk) { takeChat(d); }
+        return { status: r.status, data: d };
       });
     });
   }
@@ -541,6 +736,7 @@
   }
 
   function screen(kind) {
+    closeChat(true);
     stopped = true;
     window.clearTimeout(pollTimer);
     window.clearInterval(tickTimer);
@@ -600,8 +796,7 @@
     col.appendChild(ui.grid);
     ui.votes = el("section", "tm-votes");
     col.appendChild(ui.votes);
-    ui.bar = el("div", "tm-bar");
-    col.appendChild(ui.bar);
+    makeDock(col);
     ui.log = el("section", "tm-log");
     col.appendChild(ui.log);
     ui.quit = btn("tm-quit");
@@ -614,6 +809,10 @@
     });
     col.appendChild(ui.quit);
     root.appendChild(col);
+    chat.open = false;
+    chat.shown = "";
+    ui.chat = makeChat();
+    root.appendChild(ui.chat);
     ui.toast = el("div", "tm-toast");
     ui.toast.setAttribute("role", "status");
     ui.toast.setAttribute("aria-live", "polite");
@@ -690,6 +889,7 @@
       pick = null;
       cur = firstOpen();
       if (prev) { phaseBuzz(s.phase); }
+      if (chat.open) { chat.tab = pickTab(); }
     } else {
       var m = mode();
       if (!m || (pick !== null && pick !== 0 && !m.opts[pick]) || (pick !== null && pick === m.target)) { pick = null; }
@@ -702,6 +902,7 @@
       stopped = true;
       window.clearTimeout(pollTimer);
       closeReveal();
+      wipeChat();
     }
     maybeReveal();
     wantPhotos();
@@ -724,6 +925,7 @@
     renderBar();
     renderLog();
     renderQuit();
+    drawChat();
   }
 
   function lookOf() {
@@ -758,6 +960,7 @@
 
   function tick() {
     if (!st || !ui) { return; }
+    if (chat.open) { chatClock(); }
     var sky = ui.sky;
     var due = typeof st.due === "number" ? st.due : 0;
     var on = due > 0 && st.phase !== "done";
@@ -815,7 +1018,8 @@
     box.classList.toggle("is-out", me.alive === false);
     var row = el("div", "tm-me-row");
     var ico = el("span", "tm-me-ico");
-    ico.appendChild(icon(me.role));
+    ico.setAttribute("data-role", me.role);
+    ico.appendChild(art(me.role, true));
     row.appendChild(ico);
     var who = el("div", "tm-me-who");
     who.appendChild(el("span", "tm-me-k", T.myRole));
@@ -1071,6 +1275,14 @@
   }
 
   function donePanel(box) {
+    doneResult(box);
+    var g = el("p", "tm-chat-gone");
+    g.appendChild(icon("chat"));
+    g.appendChild(el("span", "", T.chat.gone));
+    box.appendChild(g);
+  }
+
+  function doneResult(box) {
     var w = st.winner;
     var me = st.me;
     if (w === "none" || !T.win[w]) {
@@ -1413,7 +1625,7 @@
       if (m) { pickBar(bar, m); }
     }
     bar.hidden = !bar.firstChild;
-    root.classList.toggle("has-bar", !!bar.firstChild);
+    renderDock();
   }
 
   function pickBar(bar, m) {
@@ -1800,11 +2012,646 @@
         }
         renderPanel();
         renderVotes();
+        chatPhotos();
       }
       wantPhotos();
     }, function () {
       photoBusy = false;
     });
+  }
+
+  function hearOf() {
+    if (!st || chat.gone) { return []; }
+    if (Array.isArray(st.hear)) { return st.hear; }
+    return st.phase === "done" ? [] : ["all"];
+  }
+  function hears(ch) {
+    return hearOf().indexOf(ch) >= 0;
+  }
+  function canTalk(ch) {
+    return !!(st && !chat.gone && Array.isArray(st.talk) && st.talk.indexOf(ch) >= 0);
+  }
+  function chatKey() {
+    return "tm-chat-" + gameId;
+  }
+  function chatSeen() {
+    if (chat.seen) { return chat.seen; }
+    var s = { all: 0, mafia: 0 };
+    var j = null;
+    try { j = JSON.parse(load(chatKey()) || "null"); } catch (e) { j = null; }
+    if (j && typeof j === "object") {
+      if (typeof j.all === "number") { s.all = j.all; }
+      if (typeof j.mafia === "number") { s.mafia = j.mafia; }
+    }
+    chat.seen = s;
+    return s;
+  }
+  function markSeen(ch) {
+    var s = chatSeen();
+    for (var i = chat.list.length - 1; i >= 0; i--) {
+      if (chat.list[i].chan !== ch) { continue; }
+      if (chat.list[i].id > s[ch]) {
+        s[ch] = chat.list[i].id;
+        store(chatKey(), JSON.stringify(s));
+      }
+      return;
+    }
+  }
+  function unread(ch) {
+    if (!hears(ch)) { return 0; }
+    var s = chatSeen();
+    var n = 0;
+    for (var i = chat.list.length - 1; i >= 0 && chat.list[i].id > s[ch]; i--) {
+      if (chat.list[i].chan === ch && !isMe(chat.list[i].from)) { n++; }
+    }
+    return n;
+  }
+
+  function takeChat(j) {
+    if (chat.gone || !j) { return; }
+    var arr = Array.isArray(j.chat) ? j.chat : j.state && Array.isArray(j.state.chat) ? j.state.chat : null;
+    if (!arr || !arr.length) { return; }
+    var added = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var m = arr[i];
+      if (!m || typeof m.id !== "number" || m.id <= 0 || chat.has[m.id] || typeof m.text !== "string" || m.text === "") { continue; }
+      chat.has[m.id] = true;
+      chat.list.push({
+        id: m.id,
+        from: typeof m.from === "number" ? m.from : 0,
+        name: typeof m.name === "string" ? m.name : "",
+        chan: m.chan === "mafia" ? "mafia" : "all",
+        text: m.text,
+        at: typeof m.at === "number" ? m.at : now()
+      });
+      if (m.id > chat.last) { chat.last = m.id; }
+      added++;
+    }
+    if (!added) { return; }
+    chat.list.sort(function (a, b) { return a.id - b.id; });
+    if (chat.list.length > CHAT_MAX) {
+      var cut = chat.list.splice(0, chat.list.length - CHAT_MAX);
+      for (var k = 0; k < cut.length; k++) { delete chat.has[cut[k].id]; }
+      chat.shown = "";
+    }
+    if (ui && st) { drawChat(); }
+  }
+
+  function wipeChat() {
+    if (chat.gone) { return; }
+    chat.gone = true;
+    chat.list = [];
+    chat.has = {};
+    chat.shown = "";
+    call(function () { window.localStorage.removeItem(chatKey()); });
+    if (ui && ui.chat) {
+      closeChat(true);
+      clear(ui.chatList);
+      renderDock();
+    }
+  }
+
+  function makeDock(col) {
+    ui.chatGap = el("div", "tm-chat-gap");
+    ui.chatGap.setAttribute("aria-hidden", "true");
+    col.appendChild(ui.chatGap);
+    ui.dock = el("div", "tm-dock");
+    var b = btn("tm-btn tm-chat-btn");
+    b.setAttribute("data-act", "chat");
+    b.setAttribute("aria-controls", "tm-chat");
+    b.setAttribute("aria-expanded", "false");
+    b.appendChild(icon("chat"));
+    ui.chatLbl = el("span", "tm-chat-lbl");
+    b.appendChild(ui.chatLbl);
+    ui.chatBadge = el("span", "tm-badge");
+    ui.chatBadge.setAttribute("aria-hidden", "true");
+    ui.chatBadge.hidden = true;
+    b.appendChild(ui.chatBadge);
+    b.addEventListener("click", function () {
+      if (chat.open) { closeChat(); } else { openChat(); }
+    });
+    ui.chatBtn = b;
+    ui.dock.appendChild(b);
+    ui.bar = el("div", "tm-bar");
+    ui.dock.appendChild(ui.bar);
+    col.appendChild(ui.dock);
+  }
+
+  function chatTab(ch) {
+    var b = btn("tm-chat-tab");
+    b.setAttribute("role", "tab");
+    b.setAttribute("data-chan", ch);
+    var inn = el("span", "tm-chat-tab-in");
+    if (ch === "mafia") { inn.appendChild(icon("lock")); }
+    inn.appendChild(el("span", "tm-chat-tab-t", T.chat[ch]));
+    var bd = el("span", "tm-badge");
+    bd.setAttribute("aria-hidden", "true");
+    bd.hidden = true;
+    inn.appendChild(bd);
+    b.appendChild(inn);
+    b.addEventListener("click", function () { setTab(ch, true); });
+    ui.chatTabs.appendChild(b);
+    return { b: b, badge: bd };
+  }
+
+  function makeChat() {
+    var box = el("section", "tm-chat");
+    box.id = "tm-chat";
+    box.hidden = true;
+    box.setAttribute("aria-label", T.chat.title);
+    var head = el("div", "tm-chat-head");
+    ui.chatT = el("h2", "tm-chat-t", T.chat.title);
+    head.appendChild(ui.chatT);
+    ui.chatTabs = el("div", "tm-chat-tabs");
+    ui.chatTabs.setAttribute("role", "tablist");
+    ui.chatTabs.setAttribute("aria-label", T.chat.title);
+    head.appendChild(ui.chatTabs);
+    ui.tabs = { all: chatTab("all"), mafia: chatTab("mafia") };
+    ui.chatClock = el("span", "tm-chat-clock");
+    ui.chatClockI = el("span", "tm-chat-clock-i");
+    ui.chatClock.appendChild(ui.chatClockI);
+    ui.chatPh = el("span", "tm-sr");
+    ui.chatClock.appendChild(ui.chatPh);
+    ui.chatTime = el("span", "tm-chat-time");
+    ui.chatClock.appendChild(ui.chatTime);
+    head.appendChild(ui.chatClock);
+    var x = btn("tm-chat-x");
+    x.setAttribute("aria-label", T.chat.close);
+    x.appendChild(icon("close"));
+    x.addEventListener("click", function () { closeChat(); });
+    head.appendChild(x);
+    box.appendChild(head);
+    ui.chatNote = el("p", "tm-chat-note");
+    ui.chatNote.appendChild(icon("lock"));
+    ui.chatNote.appendChild(el("span", "", T.chat.secret));
+    box.appendChild(ui.chatNote);
+    var body = el("div", "tm-chat-body");
+    ui.chatList = el("ol", "tm-chat-list");
+    ui.chatList.setAttribute("role", "log");
+    ui.chatList.setAttribute("aria-live", "polite");
+    ui.chatList.setAttribute("tabindex", "0");
+    ui.chatList.addEventListener("scroll", onChatScroll);
+    body.appendChild(ui.chatList);
+    ui.chatEmpty = el("p", "tm-chat-empty");
+    body.appendChild(ui.chatEmpty);
+    ui.chatNew = btn("tm-chat-new");
+    ui.chatNew.appendChild(el("span", "", T.chat.fresh));
+    ui.chatNew.appendChild(icon("down"));
+    ui.chatNew.hidden = true;
+    ui.chatNew.addEventListener("click", function () { chatEnd(true); });
+    body.appendChild(ui.chatNew);
+    box.appendChild(body);
+    ui.chatForm = el("form", "tm-chat-form");
+    ui.chatForm.setAttribute("autocomplete", "off");
+    ui.chatIn = el("input", "tm-chat-in");
+    ui.chatIn.type = "text";
+    ui.chatIn.maxLength = 300;
+    ui.chatIn.setAttribute("enterkeyhint", "send");
+    ui.chatIn.setAttribute("autocomplete", "off");
+    ui.chatIn.addEventListener("input", sendState);
+    ui.chatIn.addEventListener("focus", function () { window.setTimeout(fitChat, 80); });
+    ui.chatIn.addEventListener("blur", function () { window.setTimeout(fitChat, 80); });
+    ui.chatForm.appendChild(ui.chatIn);
+    ui.chatSend = btn("tm-chat-send");
+    ui.chatSend.type = "submit";
+    ui.chatSend.setAttribute("aria-label", T.chat.send);
+    ui.chatSend.appendChild(icon("send"));
+    ui.chatSend.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    ui.chatForm.appendChild(ui.chatSend);
+    ui.chatForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      sendChat();
+    });
+    box.appendChild(ui.chatForm);
+    ui.chatWhy = el("p", "tm-chat-why");
+    ui.chatWhyI = el("span", "tm-chat-why-i");
+    ui.chatWhy.appendChild(ui.chatWhyI);
+    ui.chatWhyT = el("span", "tm-chat-why-t");
+    ui.chatWhy.appendChild(ui.chatWhyT);
+    box.appendChild(ui.chatWhy);
+    box.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") { return; }
+      closeChat();
+      if (ui && ui.chatBtn && !ui.chatBtn.hidden) { call(function () { ui.chatBtn.focus({ preventScroll: true }); }); }
+    });
+    return box;
+  }
+
+  function setBadge(b, n) {
+    b.hidden = !n;
+    b.textContent = n > 99 ? "99+" : String(n);
+  }
+  function newsLabel(base, n) {
+    return n ? base + ", " + n + " " + plural(n, T.chat.newForms) : base;
+  }
+  function paintBadge() {
+    if (!ui || !ui.chatBtn) { return; }
+    var a = unread("all");
+    var m = unread("mafia");
+    setBadge(ui.chatBadge, a + m);
+    ui.chatBtn.classList.toggle("has-mafia", m > 0);
+    ui.chatBtn.setAttribute("aria-label", newsLabel(T.chat.title, a + m));
+    setBadge(ui.tabs.all.badge, a);
+    setBadge(ui.tabs.mafia.badge, m);
+    ui.tabs.all.b.setAttribute("aria-label", newsLabel(T.chat.all, a));
+    ui.tabs.mafia.b.setAttribute("aria-label", newsLabel(T.chat.mafia, m));
+  }
+
+  function renderDock() {
+    if (!ui || !ui.dock) { return; }
+    var n = ui.bar.children.length;
+    var on = hearOf().length > 0;
+    ui.chatBtn.hidden = !on;
+    ui.dock.hidden = !on && !n;
+    ui.dock.setAttribute("data-n", String(Math.min(n, 2)));
+    ui.chatLbl.textContent = n ? T.chat.btn : T.chat.title;
+    root.classList.toggle("has-bar", !ui.dock.hidden);
+    if (!on && chat.open) { closeChat(true); }
+    paintBadge();
+    fitChat();
+  }
+
+  function pickTab() {
+    if (!hears("mafia")) { return "all"; }
+    return st.phase === "night" ? "mafia" : "all";
+  }
+  function setTab(ch, user) {
+    if (!hears(ch)) { ch = "all"; }
+    if (chat.tab === ch) { return; }
+    chat.tab = ch;
+    drawChat();
+    if (user) { haptic("select"); }
+  }
+
+  function onBack() {
+    closeChat();
+  }
+  function backBtn(on) {
+    if (!tg || !ver("6.1") || !tg.BackButton) { return; }
+    call(function () {
+      if (on) {
+        tg.BackButton.onClick(onBack);
+        tg.BackButton.show();
+      } else {
+        tg.BackButton.offClick(onBack);
+        tg.BackButton.hide();
+      }
+    });
+  }
+
+  function openChat() {
+    if (!ui || !ui.chat || !st || chat.open || !hearOf().length) { return; }
+    chat.open = true;
+    chat.tab = pickTab();
+    chat.shown = "";
+    ui.chat.hidden = false;
+    root.classList.add("is-chat");
+    ui.chatBtn.setAttribute("aria-expanded", "true");
+    fitChat();
+    drawChat();
+    chatClock();
+    backBtn(true);
+    haptic("select");
+  }
+  function closeChat(quiet) {
+    if (!chat.open) { return; }
+    chat.open = false;
+    if (ui && ui.chat) {
+      if (document.activeElement === ui.chatIn) { ui.chatIn.blur(); }
+      ui.chat.hidden = true;
+      ui.chatBtn.setAttribute("aria-expanded", "false");
+    }
+    root.classList.remove("is-chat");
+    backBtn(false);
+    if (!quiet) { haptic("select"); }
+  }
+
+  function fitChat() {
+    if (!ui || !ui.chat || !chat.open) { return; }
+    var ih = window.innerHeight;
+    var vv = window.visualViewport;
+    var top = 0;
+    var bot = ih;
+    if (vv && vv.height > 0) {
+      top = Math.max(0, vv.offsetTop);
+      bot = Math.min(ih, vv.offsetTop + vv.height);
+    }
+    if (tg && typeof tg.viewportHeight === "number" && tg.viewportHeight > 120) { bot = Math.min(bot, tg.viewportHeight); }
+    var kb = ih - bot > 80;
+    var cb = kb || ui.dock.hidden ? 0 : ui.dock.offsetHeight;
+    var avail = Math.max(160, bot - top - cb - 8);
+    var h = kb ? avail : Math.min(580, Math.max(Math.min(340, avail), Math.round(avail * 0.64)));
+    root.style.setProperty("--chat-t", Math.round(bot - cb - h) + "px");
+    root.style.setProperty("--chat-b", Math.round(ih - bot + cb) + "px");
+    root.style.setProperty("--chat-h", Math.round(h) + "px");
+  }
+
+  function chatClock() {
+    if (!ui || !ui.chatClock || !st) { return; }
+    var ph = st.phase;
+    var due = typeof st.due === "number" ? st.due : 0;
+    var on = due > 0 && ph !== "done";
+    ui.chatClock.hidden = !on;
+    if (!on) { return; }
+    var left = Math.max(0, due - now());
+    var r = typeof st.round === "number" && st.round > 0 ? st.round : 1;
+    var kind = ph === "night" ? "moon" : ph === "vote" ? "hand" : "sun";
+    if (ui.chatClock.getAttribute("data-kind") !== kind) {
+      ui.chatClock.setAttribute("data-kind", kind);
+      clear(ui.chatClockI);
+      ui.chatClockI.appendChild(icon(kind));
+    }
+    var label = ph === "lobby" ? T.chat.lobby : ph === "night" ? T.night + r : ph === "day" ? T.day + r : T.vote;
+    ui.chatPh.textContent = label + ", " + (T.till[ph] || "") + " ";
+    ui.chatTime.textContent = fmt(left);
+    ui.chatClock.classList.toggle("is-low", ph !== "lobby" && left <= 10000 && left > 0);
+  }
+
+  function whyNot(ch) {
+    var me = st.me;
+    if (!me) { return ["eye", T.chat.why.guest]; }
+    if (me.alive === false && st.phase !== "lobby") { return ["eye", T.chat.why.dead]; }
+    if (ch === "all" && st.phase === "night") { return ["moon", T.chat.why.night]; }
+    if (ch === "mafia") { return ["lock", T.chat.why.secret]; }
+    return ["lock", T.chat.why.none];
+  }
+  function sendState() {
+    if (!ui || !ui.chatSend) { return; }
+    var has = ui.chatIn.value.replace(/\s+/g, "") !== "";
+    ui.chatSend.disabled = chat.busy || !has;
+    ui.chatForm.classList.toggle("is-busy", chat.busy);
+  }
+  function compose() {
+    var ch = chat.tab;
+    var ok = canTalk(ch);
+    ui.chatForm.hidden = !ok;
+    ui.chatWhy.hidden = ok;
+    if (ok) {
+      var ph = ch === "mafia" ? T.chat.phMafia : T.chat.ph;
+      ui.chatIn.placeholder = ph;
+      ui.chatIn.setAttribute("aria-label", ph);
+      sendState();
+      return;
+    }
+    if (document.activeElement === ui.chatIn) { ui.chatIn.blur(); }
+    var w = whyNot(ch);
+    if (ui.chatWhy.getAttribute("data-i") !== w[0]) {
+      ui.chatWhy.setAttribute("data-i", w[0]);
+      clear(ui.chatWhyI);
+      ui.chatWhyI.appendChild(icon(w[0]));
+    }
+    ui.chatWhyT.textContent = w[1];
+  }
+
+  function drawChat() {
+    if (!ui || !ui.chat || !st) { return; }
+    var two = hears("mafia");
+    if (!hears(chat.tab)) { chat.tab = "all"; }
+    ui.chatT.hidden = two;
+    ui.chatTabs.hidden = !two;
+    ui.tabs.all.b.setAttribute("aria-selected", String(chat.tab === "all"));
+    ui.tabs.mafia.b.setAttribute("aria-selected", String(chat.tab === "mafia"));
+    ui.chat.setAttribute("data-chan", chat.tab);
+    ui.chatNote.hidden = chat.tab !== "mafia";
+    compose();
+    if (chat.open) { drawList(); }
+    paintBadge();
+  }
+
+  function nearEnd() {
+    var l = ui.chatList;
+    return l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+  }
+  function chatEnd(smooth) {
+    var l = ui.chatList;
+    if (smooth && !calm && typeof l.scrollTo === "function") { l.scrollTo({ top: l.scrollHeight, behavior: "smooth" }); }
+    else { l.scrollTop = l.scrollHeight; }
+    ui.chatNew.hidden = true;
+    markSeen(chat.tab);
+    paintBadge();
+  }
+  function onChatScroll() {
+    if (!chat.open || !ui || !nearEnd()) { return; }
+    ui.chatNew.hidden = true;
+    markSeen(chat.tab);
+    paintBadge();
+  }
+
+  function drawList() {
+    var list = ui.chatList;
+    var full = chat.shown !== chat.tab;
+    var stick = full || nearEnd();
+    if (full) {
+      clear(list);
+      chat.shown = chat.tab;
+      chat.shownId = 0;
+      chat.prev = null;
+    }
+    var news = 0;
+    for (var i = 0; i < chat.list.length; i++) {
+      var m = chat.list[i];
+      if (m.chan !== chat.tab || m.id <= chat.shownId) { continue; }
+      list.appendChild(bubble(m, chat.prev));
+      chat.prev = m;
+      chat.shownId = m.id;
+      if (!isMe(m.from)) { news++; }
+    }
+    ui.chatEmpty.hidden = !!list.firstChild;
+    ui.chatEmpty.textContent = T.chat.empty[chat.tab];
+    if (stick) { chatEnd(false); }
+    else if (news) { ui.chatNew.hidden = false; }
+  }
+
+  function clockOf(ms) {
+    var d = new Date(ms);
+    return pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function chatImg(u) {
+    var img = new Image();
+    img.alt = "";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.className = "tm-img";
+    img.src = u;
+    return img;
+  }
+  function chatAva(m) {
+    var a = el("span", "tm-msg-a");
+    a.setAttribute("data-from", String(m.from));
+    a.setAttribute("aria-hidden", "true");
+    a.style.setProperty("--ava", AVA[hash(String(m.from)) % AVA.length]);
+    a.appendChild(el("span", "tm-msg-l", letterOf(m.name || nameOf(m.from))));
+    if (photos[m.from]) { a.appendChild(chatImg(photos[m.from])); }
+    return a;
+  }
+  function chatPhotos() {
+    if (!ui || !ui.chatList) { return; }
+    var list = ui.chatList.querySelectorAll(".tm-msg-a");
+    for (var i = 0; i < list.length; i++) {
+      var id = list[i].getAttribute("data-from");
+      if (photos[id] && !list[i].querySelector("img")) { list[i].appendChild(chatImg(photos[id])); }
+    }
+  }
+  function bubble(m, prev) {
+    var mine = isMe(m.from);
+    var join = !!(prev && prev.from === m.from && m.at - prev.at < 180000);
+    var li = el("li", "tm-msg" + (mine ? " is-mine" : "") + (join ? " is-join" : ""));
+    li.setAttribute("data-id", String(m.id));
+    var who = m.name || nameOf(m.from);
+    if (!mine) { li.appendChild(join ? el("span", "tm-msg-gap") : chatAva(m)); }
+    var b = el("div", "tm-msg-b");
+    if (mine) {
+      b.appendChild(el("span", "tm-sr", T.chat.me));
+    } else if (join) {
+      b.appendChild(el("span", "tm-sr", who + ": "));
+    } else {
+      var n = el("p", "tm-msg-n", who);
+      var c = hash(String(m.from));
+      n.style.setProperty("--nick-d", NICK[c % NICK.length]);
+      n.style.setProperty("--nick-l", AVA[c % AVA.length]);
+      b.appendChild(n);
+    }
+    var t = el("p", "tm-msg-t", m.text);
+    t.appendChild(el("time", "tm-msg-at", clockOf(m.at)));
+    b.appendChild(t);
+    li.appendChild(b);
+    return li;
+  }
+
+  function sendChat() {
+    if (chat.busy || !st || chat.gone || !ui) { return; }
+    var text = ui.chatIn.value.replace(/\s+/g, " ").trim();
+    if (!text) { return; }
+    var ch = chat.tab;
+    if (!canTalk(ch)) {
+      compose();
+      return;
+    }
+    chat.busy = true;
+    sendState();
+    post({ say: text.slice(0, 300), chan: ch }).then(function (res) {
+      chat.busy = false;
+      var h = classify(res);
+      if (h.fatal) {
+        screen(h.fatal);
+        return;
+      }
+      if (h.ok) {
+        fails = 0;
+        net(false);
+        if (ui) { ui.chatIn.value = ""; }
+        adopt(h.state, false);
+        if (ui && chat.open) { chatEnd(false); }
+        haptic("impact", "light");
+      } else {
+        if (h.state) { adopt(h.state, false); }
+        toast(h.rate ? T.chat.err.rate : T.chat.err[h.code] || T.fail);
+        haptic("note", "error");
+      }
+      sendState();
+    }, function () {
+      chat.busy = false;
+      toast(T.fail);
+      haptic("note", "error");
+      sendState();
+    });
+  }
+
+  function artNode(d, parent) {
+    var tag = d[0];
+    var a = d[1];
+    var n = document.createElementNS(NS, tag);
+    var keys = null;
+    if (tag === "path") { n.setAttribute("d", a); }
+    else if (tag === "circle") { keys = ["cx", "cy", "r"]; }
+    else if (tag === "ellipse") { keys = ["cx", "cy", "rx", "ry"]; }
+    else if (tag === "rect") { keys = ["x", "y", "width", "height", "rx"]; }
+    else if (tag === "g" && a) { n.setAttribute("transform", a); }
+    if (keys) {
+      for (var i = 0; i < keys.length && i < a.length; i++) { n.setAttribute(keys[i], String(a[i])); }
+    }
+    if (d[2]) { n.setAttribute("class", d[2]); }
+    if (tag === "g" && d[3]) {
+      for (var j = 0; j < d[3].length; j++) { artNode(d[3][j], n); }
+    }
+    parent.appendChild(n);
+  }
+
+  function art(role, mini) {
+    var s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", mini ? "40 16 120 120" : "-20 0 240 150");
+    s.setAttribute("preserveAspectRatio", "xMidYMid slice");
+    s.setAttribute("aria-hidden", "true");
+    s.setAttribute("focusable", "false");
+    s.setAttribute("class", "tm-art" + (mini ? " is-mini" : ""));
+    var list = ART[role] || [];
+    for (var i = 0; i < list.length; i++) {
+      if (mini && list[i][2] && list[i][2].indexOf("fx") !== -1) { continue; }
+      artNode(list[i], s);
+    }
+    return s;
+  }
+
+  function fxLayer(role) {
+    var fx = el("span", "tm-fx");
+    fx.setAttribute("aria-hidden", "true");
+    var list = FX[role] || [];
+    for (var i = 0; i < list.length; i++) { fx.appendChild(el("span", "tm-fx-" + list[i])); }
+    if (role === "lover") {
+      for (var k = 0; k < 9; k++) {
+        var h = el("span", "tm-fx-heart");
+        h.style.setProperty("--x", (6 + k * 10.5) + "%");
+        h.style.setProperty("--d", (0.24 + (k % 4) * 0.08 + (k > 4 ? 0.14 : 0)).toFixed(2) + "s");
+        h.style.setProperty("--r", ((k % 2 ? 1 : -1) * (8 + k * 3)) + "deg");
+        h.style.setProperty("--s", (0.75 + (k % 3) * 0.2).toFixed(2));
+        h.appendChild(icon("lover"));
+        fx.appendChild(h);
+      }
+    }
+    return fx;
+  }
+
+  function roleFace(role, R) {
+    var face = el("span", "tm-card-face");
+    face.setAttribute("data-team", R.team);
+    face.setAttribute("data-role", role);
+    var pic = el("span", "tm-cf-art");
+    pic.appendChild(art(role, false));
+    var ca = el("span", "tm-cf-c is-a");
+    ca.appendChild(icon(role));
+    var cb = el("span", "tm-cf-c is-b");
+    cb.appendChild(icon(role));
+    pic.appendChild(ca);
+    pic.appendChild(cb);
+    face.appendChild(pic);
+    var body = el("span", "tm-cf-body");
+    body.appendChild(el("span", "tm-card-name", R.name));
+    if (TEAMS[R.team] !== R.name) { body.appendChild(el("span", "tm-card-team", TEAMS[R.team])); }
+    body.appendChild(el("span", "tm-card-say", R.say));
+    var mates = [];
+    for (var i = 0; i < st.players.length; i++) {
+      var p = st.players[i];
+      if (p && p.team && p.id !== st.me.id) { mates.push(nameOf(p.id) + (roleOf(p.role) ? "\u00a0— " + ROLES[p.role].name : "")); }
+    }
+    if (mates.length && R.team === "mafia") {
+      var mb = el("span", "tm-card-mates");
+      mb.appendChild(el("span", "tm-card-mk", T.mates));
+      for (var j = 0; j < mates.length; j++) { mb.appendChild(el("span", "tm-card-m", mates[j])); }
+      body.appendChild(mb);
+    }
+    face.appendChild(body);
+    face.appendChild(fxLayer(role));
+    return face;
+  }
+
+  function buzz(role, later) {
+    var list = BUZZ[role] || [["impact", "heavy", 0]];
+    for (var i = 0; i < list.length; i++) {
+      (function (b) {
+        if (!b[2]) { haptic(b[0], b[1]); }
+        else { later(function () { haptic(b[0], b[1]); }, b[2]); }
+      })(list[i]);
+    }
   }
 
   function maybeReveal() {
@@ -1817,6 +2664,8 @@
     if (!reveal) { return; }
     var r = reveal;
     reveal = null;
+    for (var i = 0; i < r.timers.length; i++) { window.clearTimeout(r.timers[i]); }
+    if (r.shuf) { window.clearInterval(r.shuf); }
     document.removeEventListener("keydown", r.onKey);
     drop(r.box);
     document.documentElement.classList.remove("tm-lock");
@@ -1828,10 +2677,14 @@
     var role = st.me.role;
     var R = roleOf(role);
     if (!R) { return; }
-    var box = el("div", "tm-rv" + (shown ? " is-open is-still" : ""));
+    var deal = !shown && !calm;
+    var box = el("div", "tm-rv" + (shown ? " is-open is-still" : "") + (deal ? " is-deal" : ""));
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
     box.setAttribute("aria-labelledby", "tm-rv-t");
+    box.setAttribute("data-role", role);
+    box.setAttribute("data-deal", deal ? "run" : "done");
+    box.setAttribute("data-fx", shown ? "done" : "wait");
     var top = el("div", "tm-rv-top");
     var lead = el("h2", "tm-rv-t", T.myRole);
     lead.id = "tm-rv-t";
@@ -1844,46 +2697,63 @@
     var back = el("span", "tm-card-back");
     back.setAttribute("aria-hidden", "true");
     var emb = el("span", "tm-card-emb");
-    emb.appendChild(icon("mafia"));
+    emb.appendChild(icon("ask"));
     back.appendChild(emb);
     back.appendChild(el("span", "tm-card-word", T.title));
     back.appendChild(el("span", "tm-card-tap", T.tapCard));
-    var face = el("span", "tm-card-face");
-    face.setAttribute("data-team", R.team);
-    var fi = el("span", "tm-card-ico");
-    fi.appendChild(icon(role));
-    face.appendChild(fi);
-    face.appendChild(el("span", "tm-card-name", R.name));
-    if (TEAMS[R.team] !== R.name) { face.appendChild(el("span", "tm-card-team", TEAMS[R.team])); }
-    face.appendChild(el("span", "tm-card-say", R.say));
-    var mates = [];
-    for (var i = 0; i < st.players.length; i++) {
-      var p = st.players[i];
-      if (p && p.team && p.id !== st.me.id) { mates.push(nameOf(p.id) + (roleOf(p.role) ? "\u00a0— " + ROLES[p.role].name : "")); }
-    }
-    if (mates.length && R.team === "mafia") {
-      var mb = el("span", "tm-card-mates");
-      mb.appendChild(el("span", "tm-card-mk", T.mates));
-      for (var j = 0; j < mates.length; j++) { mb.appendChild(el("span", "tm-card-m", mates[j])); }
-      face.appendChild(mb);
-    }
     inner.appendChild(back);
-    inner.appendChild(face);
+    inner.appendChild(roleFace(role, R));
     card.appendChild(inner);
     box.appendChild(card);
     var ok = btn("tm-btn tm-btn-main tm-rv-ok", T.gotIt);
     ok.hidden = !shown;
     box.appendChild(ok);
-    var r = { box: box, open: !!shown, prev: document.activeElement, onKey: null };
+    var r = { box: box, open: !!shown, prev: document.activeElement, onKey: null, timers: [], shuf: 0 };
+    function later(fn, ms) {
+      r.timers.push(window.setTimeout(function () { if (reveal === r) { fn(); } }, ms));
+    }
+    function settle() {
+      if (r.shuf) {
+        window.clearInterval(r.shuf);
+        r.shuf = 0;
+      }
+      back.classList.remove("is-shuffle");
+      clear(emb);
+      emb.appendChild(icon("ask"));
+      box.setAttribute("data-deal", "done");
+    }
+    function shuffle() {
+      var k = 0;
+      back.classList.add("is-shuffle");
+      r.shuf = window.setInterval(function () {
+        if (reveal !== r || r.open) {
+          settle();
+          return;
+        }
+        clear(emb);
+        emb.appendChild(icon(DECK[k]));
+        if (k % 2 === 0) { haptic("select"); }
+        k++;
+        if (k >= DECK.length) { settle(); }
+      }, 80);
+    }
     function flip() {
       if (r.open) { return; }
       r.open = true;
+      if (box.getAttribute("data-deal") !== "done") { settle(); }
       box.classList.add("is-open");
       store(SEEN_KEY + gameId, "1");
       card.setAttribute("aria-label", R.name);
-      haptic("impact", "heavy");
+      buzz(role, later);
+      if (calm) {
+        box.setAttribute("data-fx", "done");
+      } else {
+        box.classList.add("is-fx");
+        box.setAttribute("data-fx", "run");
+        later(function () { box.setAttribute("data-fx", "done"); }, FX_MS);
+      }
       ok.hidden = false;
-      window.setTimeout(function () { if (reveal === r) { call(function () { ok.focus({ preventScroll: true }); }); } }, calm ? 0 : 520);
+      later(function () { call(function () { ok.focus({ preventScroll: true }); }); }, calm ? 0 : 480);
     }
     card.addEventListener("click", flip);
     ok.addEventListener("click", function () {
@@ -1902,6 +2772,12 @@
       call(function () { ok.focus({ preventScroll: true }); });
     } else {
       call(function () { card.focus({ preventScroll: true }); });
+      if (deal) {
+        later(function () {
+          haptic("impact", "light");
+          shuffle();
+        }, 500);
+      }
     }
   }
 
@@ -1946,7 +2822,15 @@
   window.addEventListener("resize", function () {
     geo = null;
     tick();
+    fitChat();
   });
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+    window.visualViewport.addEventListener("resize", fitChat);
+    window.visualViewport.addEventListener("scroll", fitChat);
+  }
+  if (typeof tg.onEvent === "function") {
+    call(function () { tg.onEvent("viewportChanged", fitChat); });
+  }
   skeleton();
   tickTimer = window.setInterval(tick, 250);
   poll();

@@ -428,4 +428,112 @@ test('гонка: запись по rev — второй запрос переч
     assert_eq([7 => ['kill' => 23], 20 => ['kill' => 23]], $g['acts']);
 });
 
+// --------------------------------------------------------------------------
+//  Чат комнаты
+// --------------------------------------------------------------------------
+
+function mft_say(PDO $pdo, int $id, int $uid, string $text, string $chan = 'all', int $ms = MFT_T0): array {
+    return cm_mafia_say($pdo, cm_mafia_get($pdo, $id), mft_user($uid), $chan, $text, $ms);
+}
+
+function mft_chat(PDO $pdo, int $id, int $uid, int $after = 0): array {
+    return cm_mafia_chat($pdo, cm_mafia_get($pdo, $id), $uid, $after);
+}
+
+function mft_chat_rows(PDO $pdo): int {
+    return (int)$pdo->query('SELECT COUNT(*) FROM cm_mafia_chat')->fetchColumn();
+}
+
+test('чат: в лобби пишут вошедшие, текст чистится, чужие ссылки режутся', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $id = mft_room($pdo, $log);
+    mft_ok($pdo, $id, 20, ['act' => 'join']);
+    [$e, $m] = mft_say($pdo, $id, 20, "  привет\nвсем  ");
+    assert_eq('', $e);
+    assert_eq(['from' => 20, 'name' => 'U20', 'chan' => 'all', 'text' => 'привет всем', 'at' => MFT_T0], array_diff_key($m, ['id' => 0]));
+    assert_eq('player', mft_say($pdo, $id, 99, 'я зритель')[0], 'зритель не пишет');
+    assert_eq('chan', mft_say($pdo, $id, 20, 'тсс', 'mafia')[0], 'чата мафии в лобби нет');
+    assert_eq('chan', mft_say($pdo, $id, 20, 'x', 'gods')[0]);
+    assert_eq('empty', mft_say($pdo, $id, 20, " \n\t ")[0]);
+    assert_eq('empty', mft_say($pdo, $id, 20, "\xff\xfe")[0], 'битый UTF-8');
+    [, $long] = mft_say($pdo, $id, 7, str_repeat('я', 400));
+    assert_eq(CM_MAFIA_SAY_MAX, mb_strlen($long['text']));
+    [, $link] = mft_say($pdo, $id, 7, 'заходи на evil.ru и maknemy.com');
+    assert_true(strpos($link['text'], 'evil.ru') === false && strpos($link['text'], CHAT_LINK_CUT) !== false, $link['text']);
+    assert_true(strpos($link['text'], 'maknemy.com') !== false, $link['text']);
+    assert_eq([20, 7, 7], array_column(mft_chat($pdo, $id, 99), 'from'), 'зритель читает общий чат');
+    assert_eq([$long['id'], $link['id']], array_column(mft_chat($pdo, $id, 99, $m['id']), 'id'), 'только новее');
+    $v = cm_mafia_view(cm_mafia_get($pdo, $id), 20, MFT_T0);
+    assert_eq([['all'], ['all']], [$v['talk'], $v['hear']]);
+    assert_eq([[], ['all']], [cm_mafia_view(cm_mafia_get($pdo, $id), 99, MFT_T0)['talk'], cm_mafia_view(cm_mafia_get($pdo, $id), 99, MFT_T0)['hear']]);
+});
+
+test('чат: ночью общий молчит, у мафии свой, его не видят другие; мёртвые молчат', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $id = mft_game($pdo, $log, MFT_SIX);
+    assert_eq('phase', mft_say($pdo, $id, 23, 'кто мафия?')[0], 'ночью город спит');
+    assert_eq('chan', mft_say($pdo, $id, 23, 'я тоже', 'mafia')[0]);
+    [$e, $secret] = mft_say($pdo, $id, 20, 'берём 23', 'mafia');
+    assert_eq('', $e);
+    assert_eq('mafia', $secret['chan']);
+    assert_eq([$secret['id']], array_column(mft_chat($pdo, $id, 7), 'id'), 'Дон видит');
+    assert_eq([], mft_chat($pdo, $id, 21), 'Доктор не видит');
+    assert_eq([], mft_chat($pdo, $id, 99), 'зритель не видит');
+    $v = cm_mafia_view(cm_mafia_get($pdo, $id), 20, MFT_T0);
+    assert_eq([['mafia'], ['all', 'mafia']], [$v['talk'], $v['hear']]);
+    $v = cm_mafia_view(cm_mafia_get($pdo, $id), 21, MFT_T0);
+    assert_eq([[], ['all']], [$v['talk'], $v['hear']]);
+    mft_ok($pdo, $id, 7, ['act' => 'do', 'do' => 'kill', 'target' => 23]);
+    mft_ok($pdo, $id, 20, ['act' => 'do', 'do' => 'kill', 'target' => 23]);
+    mft_ok($pdo, $id, 21, ['act' => 'do', 'do' => 'heal', 'target' => 24]);
+    mft_ok($pdo, $id, 22, ['act' => 'do', 'do' => 'check', 'target' => 20]);
+    [$g] = mft_ok($pdo, $id, 7, ['act' => 'do', 'do' => 'check', 'target' => 22]);
+    assert_eq('day', $g['phase']);
+    assert_eq('dead', mft_say($pdo, $id, 23, 'меня убили!')[0], 'мёртвые молчат');
+    assert_eq('phase', mft_say($pdo, $id, 20, 'днём тайно нельзя', 'mafia')[0]);
+    [$e, $day] = mft_say($pdo, $id, 22, '20 — мафия');
+    assert_eq('', $e);
+    assert_eq([$day['id']], array_column(mft_chat($pdo, $id, 23), 'id'), 'мёртвый читает общий');
+    assert_eq([$secret['id'], $day['id']], array_column(mft_chat($pdo, $id, 20), 'id'), 'мафия — оба чата');
+    assert_eq([[], ['all']], [cm_mafia_view($g, 23, MFT_T0)['talk'], cm_mafia_view($g, 23, MFT_T0)['hear']]);
+    mft_ok($pdo, $id, 7, ['act' => 'next']);
+    assert_eq('', mft_say($pdo, $id, 24, 'голосую за 20')[0], 'в голосование пишут');
+});
+
+test('чат: в конце партии переписка стирается, писать больше нельзя', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $id = mft_game($pdo, $log, [7 => 'mafia', 20 => 'doctor', 21 => 'civ', 22 => 'civ']);
+    assert_eq('', mft_say($pdo, $id, 7, 'кого?', 'mafia')[0]);
+    mft_ok($pdo, $id, 7, ['act' => 'do', 'do' => 'kill', 'target' => 21]);
+    mft_ok($pdo, $id, 20, ['act' => 'do', 'do' => 'heal', 'target' => 20]);
+    assert_eq('', mft_say($pdo, $id, 22, 'это 7')[0]);
+    mft_ok($pdo, $id, 7, ['act' => 'next']);
+    mft_ok($pdo, $id, 20, ['act' => 'vote', 'target' => 7]);
+    mft_ok($pdo, $id, 22, ['act' => 'vote', 'target' => 7]);
+    assert_eq(2, mft_chat_rows($pdo));
+    [$g] = mft_ok($pdo, $id, 7, ['act' => 'vote', 'target' => 20]);
+    assert_eq('done', $g['phase']);
+    assert_eq(0, mft_chat_rows($pdo), 'история удалена');
+    assert_eq('over', mft_say($pdo, $id, 22, 'гг')[0]);
+    assert_eq([], mft_chat($pdo, $id, 22));
+    $v = cm_mafia_view($g, 22, MFT_T0);
+    assert_eq([[], []], [$v['talk'], $v['hear']]);
+});
+
+test('чат: закрытое лобби и забытые строки стирает cron', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $id = mft_room($pdo, $log);
+    assert_eq('', mft_say($pdo, $id, 7, 'ждём')[0]);
+    assert_eq(1, cm_mafia_tick($pdo, cm_cfg(), cm_rec($log), CM_NOW + 900));
+    assert_eq(0, mft_chat_rows($pdo), 'лобби истекло — чат стёрт');
+    $pdo->prepare("INSERT INTO cm_mafia_chat (game_id, chan, user_id, name, body, at_ms) VALUES (:g, 'all', 7, 'U7', 'опоздал', 1)")
+        ->execute([':g' => $id]);
+    cm_mafia_tick($pdo, cm_cfg(), cm_rec($log), CM_NOW + 960);
+    assert_eq(0, mft_chat_rows($pdo), 'строка после конца — тоже');
+});
+
 run_tests();

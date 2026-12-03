@@ -99,6 +99,9 @@ function cm_sqlite_tables(PDO $pdo): void {
         phase_at INTEGER NOT NULL, due_at INTEGER NOT NULL DEFAULT 0, players TEXT NOT NULL, acts TEXT NOT NULL,
         log TEXT NOT NULL, winner TEXT NOT NULL DEFAULT '', idle INTEGER NOT NULL DEFAULT 0,
         rev INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cm_mafia_chat (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, game_id INTEGER NOT NULL, chan TEXT NOT NULL,
+        user_id INTEGER NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL, at_ms INTEGER NOT NULL)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_couples (
         id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, a_id INTEGER NOT NULL, b_id INTEGER NOT NULL,
         since INTEGER NOT NULL, xp INTEGER NOT NULL DEFAULT 0, xp_day INTEGER NOT NULL DEFAULT 0,

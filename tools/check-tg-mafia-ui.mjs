@@ -2,12 +2,13 @@
 // lobby (host / guest / spectator / full), the role card, night for every role,
 // day, vote, the end for every winner, a dead player and a spectator in a running
 // game, errors (no Telegram, empty initData, 403, 404, 409, 429, network), polling,
-// photos, 320-600 px, dark / light and reduced motion.
+// photos, the room chat (tabs, reasons, send, poll, 409 / 429, wipe at the end),
+// 320-600 px, dark / light and reduced motion.
 // telegram-web-app.js is a stub that records calls, the page gets the site's
 // Telegram CSP from public_html/.htaccess and /api/cm_mafia.php is answered by
 // page.route from fixture states, so no real room is touched.
 //
-//   node tools/check-tg-mafia-ui.mjs [static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,widths,light,motion,shots] [http://127.0.0.1:9501] [out-dir]
+//   node tools/check-tg-mafia-ui.mjs [static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,chat,widths,light,motion,shots] [http://127.0.0.1:9501] [out-dir]
 //
 // Needs a PHP server over public_html and Playwright next to this script
 // (tools/node_modules, Chrome through channel: 'chrome').
@@ -16,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ALL = 'static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,widths,light,motion,shots';
+const ALL = 'static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,chat,widths,light,motion,shots';
 const want = new Set((process.argv[2] || ALL).split(','));
 const ORIGIN = process.argv[3] || 'http://127.0.0.1:9501';
 const OUT = path.resolve(process.argv[4] || path.join(HERE, 'scratch_tg_mafia_shots'));
@@ -106,6 +107,43 @@ const FIX = {
   }
 };
 
+let MID = 100;
+function msg(from, text, chan = 'all', ago = 60000) {
+  return { id: ++MID, from, name: (PEOPLE.find(x => x.id === from) || { name: 'Игрок' }).name, chan, text, at: Date.now() - ago };
+}
+const TEAM = new Set(['mafia', 'don']);
+function talkOf(s) {
+  if (Array.isArray(s.talk)) { return s.talk; }
+  const me = s.me;
+  if (!me) { return []; }
+  if (s.phase === 'lobby') { return ['all']; }
+  if (s.phase === 'day' || s.phase === 'vote') { return me.alive === false ? [] : ['all']; }
+  if (s.phase === 'night') { return me.alive !== false && TEAM.has(me.role) ? ['mafia'] : []; }
+  return [];
+}
+function hearOf(s) {
+  if (Array.isArray(s.hear)) { return s.hear; }
+  if (s.phase === 'done') { return []; }
+  return s.me && s.phase !== 'lobby' && TEAM.has(s.me.role) ? ['all', 'mafia'] : ['all'];
+}
+function view(srv, body) {
+  const s = srv.state;
+  const out = { ...s, now: Date.now(), talk: talkOf(s), hear: hearOf(s) };
+  if (typeof body.chat === 'number') {
+    const list = srv.chat.filter(m => out.hear.includes(m.chan));
+    out.chat = body.chat > 0 ? list.filter(m => m.id > body.chat) : list.slice(-200);
+  }
+  return out;
+}
+function sayErr(s, chan) {
+  if (s.phase === 'done') { return 'over'; }
+  if (chan !== 'all' && chan !== 'mafia') { return 'chan'; }
+  if (!s.me) { return 'player'; }
+  if (talkOf(s).includes(chan)) { return ''; }
+  if (s.me.alive === false) { return 'dead'; }
+  return chan === 'mafia' && !TEAM.has(s.me.role) ? 'chan' : 'phase';
+}
+
 function tgStub(init, scheme, confirm) {
   return `window.__tg=[];(function(){var log=function(n){return function(){window.__tg.push(n);}};
 window.Telegram={WebApp:{version:'8.0',platform:'ios',colorScheme:'${scheme || 'dark'}',themeParams:{},initData:${JSON.stringify(init)},initDataUnsafe:{user:{id:20,first_name:'Аня'},start_param:'mf${GAME}'},
@@ -123,7 +161,7 @@ async function open(opts, cfg = {}) {
   p.setDefaultTimeout(15000);
   const errs = [];
   const log = [];
-  const srv = { state: cfg.state ? cfg.state() : FIX.lobbyHost(), act: cfg.act || null, photos: cfg.photos || {}, status: cfg.status || 0, abort: !!cfg.abort, photoStatus: cfg.photoStatus || 200 };
+  const srv = { state: cfg.state ? cfg.state() : FIX.lobbyHost(), act: cfg.act || null, photos: cfg.photos || {}, status: cfg.status || 0, abort: !!cfg.abort, photoStatus: cfg.photoStatus || 200, chat: cfg.chat ? cfg.chat() : [], say: cfg.say || null };
   p.on('console', m => {
     if (m.type() !== 'error' && m.type() !== 'warning') { return; }
     if (m.text().includes('Failed to load resource') && (srv.status || srv.abort || cfg.quietNet)) { return; }
@@ -133,6 +171,14 @@ async function open(opts, cfg = {}) {
   await p.addInitScript(() => {
     window.__csp = [];
     document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
+    window.__rv = [];
+    new MutationObserver(ms => {
+      for (const m of ms) {
+        if (m.type === 'attributes' && m.target.classList && m.target.classList.contains('tm-rv')) { window.__rv.push([m.attributeName, m.target.getAttribute(m.attributeName), Math.round(performance.now())]); }
+        if (m.type === 'childList') { for (const n of m.addedNodes) { if (n.classList && n.classList.contains('tm-rv')) { window.__rv.push(['open', n.getAttribute('data-deal'), Math.round(performance.now())]); } } }
+        if (m.type === 'childList' && m.target.classList && m.target.classList.contains('tm-card-emb') && m.target.querySelector('path')) { window.__rv.push(['emb', m.target.querySelector('path').getAttribute('d').slice(0, 14), Math.round(performance.now())]); }
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-deal', 'data-fx'] });
   });
   if (cfg.local) {
     await p.addInitScript(l => { try { for (const k in l) { localStorage.setItem(k, l[k]); } } catch (e) { return; } }, cfg.local);
@@ -158,13 +204,30 @@ async function open(opts, cfg = {}) {
       await r.fulfill({ json: out });
       return;
     }
+    if (typeof body.say === 'string') {
+      if (srv.say) {
+        const res = srv.say(body, srv);
+        await r.fulfill({ status: res.status || 200, contentType: 'application/json', body: JSON.stringify(res.body) });
+        return;
+      }
+      const err = sayErr(srv.state, body.chan);
+      if (err) {
+        await r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ ok: false, error: err, state: view(srv, body) }) });
+        return;
+      }
+      const me = srv.state.me.id;
+      srv.chat.push({ id: Math.max(MID, ...srv.chat.map(m => m.id)) + 1, from: me, name: (PEOPLE.find(x => x.id === me) || { name: 'Игрок' }).name, chan: body.chan, text: body.say, at: Date.now() });
+      MID = srv.chat[srv.chat.length - 1].id;
+      await r.fulfill({ json: view(srv, body) });
+      return;
+    }
     if (body.act && srv.act) {
       const res = srv.act(body, srv);
       if (res && res.state) { srv.state = res.state; }
-      await r.fulfill({ status: res && res.status || 200, contentType: 'application/json', body: JSON.stringify(res && res.body ? res.body : { ...srv.state, now: Date.now() }) });
+      await r.fulfill({ status: res && res.status || 200, contentType: 'application/json', body: JSON.stringify(res && res.body ? res.body : view(srv, body)) });
       return;
     }
-    await r.fulfill({ json: { ...srv.state, now: Date.now() } });
+    await r.fulfill({ json: view(srv, body) });
   });
   await p.goto(`${ORIGIN}/tg-app.php?tgWebAppStartParam=${cfg.start || 'mf' + GAME}`, { waitUntil: 'load' });
   if (!cfg.noWait) {
@@ -180,7 +243,7 @@ const vis = (p, sel) => p.locator(sel).first().isVisible();
 const tgCalls = p => p.evaluate(() => window.__tg || []);
 const csp = p => p.evaluate(() => window.__csp || []);
 const acts = log => log.filter(x => x.act);
-const polls = log => log.filter(x => !x.act && !x.photos);
+const polls = log => log.filter(x => !x.act && !x.photos && typeof x.say !== 'string');
 const tile = id => `.tm-p[data-id="${id}"]`;
 async function clean(p, errs, tag) {
   check(`no console errors (${tag})`, errs.length === 0, errs);
@@ -324,39 +387,122 @@ if (want.has('lobby')) {
 }
 
 if (want.has('reveal')) {
+  const ROLE_FIX = [
+    ['civ', FIX.nightCiv, 'Мирный', 'Мирные'],
+    ['mafia', FIX.nightMafia, 'Мафия', null],
+    ['don', FIX.nightDon, 'Дон', 'Мафия'],
+    ['doctor', FIX.nightDoctor, 'Доктор', 'Мирные'],
+    ['cop', FIX.nightCop, 'Комиссар', 'Мирные'],
+    ['maniac', FIX.nightManiac, 'Маньяк', 'Сам за себя'],
+    ['lover', FIX.nightLover, 'Любовница', 'Мирные']
+  ];
+  const rvLog = p => p.evaluate(() => window.__rv || []);
+  const dealDone = p => p.waitForFunction(() => { const r = document.querySelector('.tm-rv'); return r && r.getAttribute('data-deal') === 'done'; }, null, { timeout: 4000 }).then(() => true, () => false);
   {
-    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.nightMafia });
+    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.nightMafia, settle: 120 });
     check('reveal: card shown on first sight of the role', await vis(p, '.tm-rv') && !(await p.locator('.tm-rv').evaluate(n => n.classList.contains('is-open'))));
-    check('reveal: back says «Нажмите, чтобы открыть», «Понятно» hidden', (await txt(p, '.tm-card-tap')) === 'Нажмите, чтобы открыть' && !(await vis(p, '.tm-rv-ok')));
+    const dealing = await p.evaluate(() => { const r = document.querySelector('.tm-rv'); return { cls: r.classList.contains('is-deal'), anim: document.querySelector('.tm-card').getAnimations().map(a => a.animationName) }; });
+    check('reveal: card is dealt (flies in from above)', dealing.cls && dealing.anim.includes('tm-deal'), dealing);
+    check('reveal: deal finishes', await dealDone(p));
+    const embs = (await rvLog(p)).filter(x => x[0] === 'emb').map(x => x[1]);
+    check('reveal: back shuffles role silhouettes', new Set(embs).size >= 6, embs);
+    const lg = await rvLog(p);
+    const t0 = (lg.find(x => x[0] === 'open') || [])[2];
+    const t1 = (lg.find(x => x[0] === 'data-deal' && x[1] === 'done') || [])[2];
+    check('reveal: deal + shuffle take 0.9-1.5 s', t0 !== undefined && t1 - t0 >= 900 && t1 - t0 <= 1500, { t0, t1 });
+    check('reveal: back ends on «?», tap hint, «Понятно» hidden', (await p.locator('.tm-card-emb path').first().getAttribute('d')).startsWith('M9.3') && (await txt(p, '.tm-card-tap')) === 'Нажмите, чтобы открыть' && !(await vis(p, '.tm-rv-ok')));
+    check('reveal: selection haptics while shuffling', (await tgCalls(p)).filter(x => x === 'haptic.select').length >= 3);
     check('reveal: page behind locked', await p.evaluate(() => document.documentElement.classList.contains('tm-lock')));
     await shot(p, 'mafia-reveal-back-390-dark');
     await p.keyboard.press('Escape');
     check('reveal: Esc does not close an unopened card', await vis(p, '.tm-rv'));
+    const before = (await tgCalls(p)).length;
+    const tap = Date.now();
     await p.locator('.tm-card').tap();
-    await p.waitForTimeout(1100);
-    check('reveal: tap flips to the role face', await p.locator('.tm-rv').evaluate(n => n.classList.contains('is-open')) && (await txt(p, '.tm-card-name')) === 'Мафия' && await count(p, '.tm-card-team') === 0);
+    check('reveal: effect starts on flip', await p.locator('.tm-rv').evaluate(n => n.classList.contains('is-fx') && n.getAttribute('data-fx') === 'run'));
+    await p.locator('.tm-rv-ok').waitFor({ state: 'visible', timeout: 900 });
+    check('reveal: «Понятно» shows within 0.9 s', Date.now() - tap < 900, Date.now() - tap);
+    const fxDone = await p.waitForFunction(() => document.querySelector('.tm-rv').getAttribute('data-fx') === 'done', null, { timeout: 2500 }).then(() => Date.now() - tap, () => -1);
+    check('reveal: effect ends within 2 s', fxDone > 0 && fxDone <= 2000, fxDone);
+    await p.waitForTimeout(300);
+    const running = await p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.tm-card') && a.effect.getComputedTiming().iterations !== Infinity).length);
+    check('reveal: no card animation left running', running === 0, running);
+    check('reveal: face is the mafia card', await p.locator('.tm-card-face').getAttribute('data-role') === 'mafia' && (await txt(p, '.tm-card-name')) === 'Мафия' && await count(p, '.tm-card-team') === 0);
     check('reveal: mafia sees teammates on the card', (await txt(p, '.tm-card-mates')).includes('Дима') && (await txt(p, '.tm-card-mates')).includes('Дон'));
-    check('reveal: heavy haptic on flip, remembered in localStorage', (await tgCalls(p)).includes('haptic.impact') && await p.evaluate(() => localStorage.getItem('tm-role-12')) === '1');
+    const hap = (await tgCalls(p)).slice(before);
+    check('reveal: mafia haptic pattern (two heavy hits), remembered in localStorage', hap.filter(x => x === 'haptic.impact').length >= 2 && await p.evaluate(() => localStorage.getItem('tm-role-12')) === '1', hap);
+    check('reveal: «Понятно» focused and named', await p.evaluate(() => document.activeElement && document.activeElement.classList.contains('tm-rv-ok') && document.activeElement.textContent === 'Понятно'));
     await shot(p, 'mafia-reveal-face-mafia-390-dark');
     await p.locator('.tm-rv-ok').tap();
     check('reveal: «Понятно» closes', !(await vis(p, '.tm-rv')) && !(await p.evaluate(() => document.documentElement.classList.contains('tm-lock'))));
+    check('reveal: role chip shows a mini picture of the role', await count(p, '.tm-me-ico[data-role="mafia"] svg.tm-art.is-mini') === 1 && await count(p, '.tm-me-ico .tm-art .fx') === 0);
     await p.reload({ waitUntil: 'load' });
     await p.waitForTimeout(700);
     check('reveal: not shown again after reload', !(await vis(p, '.tm-rv')) && await vis(p, '.tm-me'));
     await p.locator('.tm-me-card').tap();
-    check('reveal: role chip opens the card face directly', await vis(p, '.tm-rv') && await p.locator('.tm-rv').evaluate(n => n.classList.contains('is-open')) && await vis(p, '.tm-rv-ok'));
+    const again = await p.evaluate(() => { const r = document.querySelector('.tm-rv'); return { open: r.classList.contains('is-open'), still: r.classList.contains('is-still'), deal: r.classList.contains('is-deal'), fx: r.getAttribute('data-fx'), anims: document.querySelector('.tm-card').getAnimations().length + document.querySelector('.tm-card-face').getAnimations({ subtree: true }).length }; });
+    check('reveal: role chip opens the same face directly, no deal, no effect', again.open && again.still && !again.deal && again.fx === 'done' && again.anims === 0 && await vis(p, '.tm-rv-ok') && (await p.locator('.tm-card-face').getAttribute('data-role')) === 'mafia', again);
     await p.keyboard.press('Escape');
     check('reveal: Esc closes an open card', !(await vis(p, '.tm-rv')));
     await clean(p, errs, 'reveal mafia');
     await ctx.close();
   }
-  for (const [name, fix, role, team] of [['cop', FIX.nightCop, 'Комиссар', 'Мирные'], ['maniac', FIX.nightManiac, 'Маньяк', 'Сам за себя'], ['civ', FIX.nightCiv, 'Мирный', 'Мирные']]) {
+  const sigs = {};
+  for (const [name, fix, role, team] of ROLE_FIX) {
     const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: fix });
+    await dealDone(p);
     await p.locator('.tm-card').tap();
-    await p.waitForTimeout(1100);
-    check(`reveal ${name}: ${role}, team «${team}», no mates block`, (await txt(p, '.tm-card-name')) === role && (await txt(p, '.tm-card-team')) === team && await count(p, '.tm-card-mates') === 0 && (await txt(p, '.tm-card-say')).length > 20);
-    if (name !== 'civ') { await shot(p, `mafia-reveal-face-${name}-390-dark`); }
+    await p.waitForFunction(() => document.querySelector('.tm-rv').getAttribute('data-fx') === 'done', null, { timeout: 2500 }).catch(() => {});
+    await p.waitForTimeout(200);
+    const f = await p.evaluate(() => {
+      const face = document.querySelector('.tm-card-face');
+      const art = face.querySelector('.tm-cf-art');
+      const svg = art.querySelector('svg.tm-art');
+      const fits = face.scrollHeight <= face.clientHeight + 1;
+      const ar = art.getBoundingClientRect();
+      const fr = face.getBoundingClientRect();
+      return { role: face.getAttribute('data-role'), team: face.getAttribute('data-team'), shapes: svg.querySelectorAll('path,circle,ellipse,rect').length, sig: [...svg.querySelectorAll('path,circle,ellipse,rect')].map(n => n.tagName + (n.getAttribute('d') || '').slice(0, 12)).join('|'), bg: getComputedStyle(art).backgroundImage, faceBg: getComputedStyle(face).backgroundImage, corners: art.querySelectorAll('.tm-cf-c svg').length, artShare: ar.height / fr.height, fits };
+    });
+    sigs[name] = f;
+    check(`reveal ${name}: face data-role «${name}»`, f.role === name, f.role);
+    check(`reveal ${name}: ${role}${team ? ', team «' + team + '»' : ''}`, (await txt(p, '.tm-card-name')) === role && (team ? (await txt(p, '.tm-card-team')) === team : await count(p, '.tm-card-team') === 0) && (await txt(p, '.tm-card-say')).length > 20);
+    check(`reveal ${name}: illustration fills the top part, corner marks, text fits`, f.shapes >= 8 && f.corners === 2 && f.artShare >= 0.38 && f.artShare <= 0.7 && f.fits, { shapes: f.shapes, corners: f.corners, share: f.artShare.toFixed(2), fits: f.fits });
+    check(`reveal ${name}: mates only on mafia cards`, (await count(p, '.tm-card-mates')) === (team === 'Мирные' || team === 'Сам за себя' ? 0 : 1));
+    await shot(p, `mafia-reveal-face-${name}-390-dark`);
     await clean(p, errs, 'reveal ' + name);
+    await ctx.close();
+  }
+  const names = Object.keys(sigs);
+  check('reveal: 7 roles give 7 different faces (picture and palette)', names.length === 7 && new Set(names.map(n => sigs[n].sig)).size === 7 && new Set(names.map(n => sigs[n].bg)).size === 7 && new Set(names.map(n => sigs[n].faceBg)).size === 7, names.map(n => n + ':' + sigs[n].shapes));
+  const freeze = (p, ms) => p.evaluate(t => { for (const a of document.getAnimations()) { if (a.playState !== 'running' && a.playState !== 'paused') { continue; } a.pause(); a.currentTime = t; } }, ms);
+  const thaw = p => p.evaluate(() => { for (const a of document.getAnimations()) { a.play(); } });
+  for (const [name, fix] of [['mafia', FIX.nightMafia], ['lover', FIX.nightLover], ['cop', FIX.nightCop]]) {
+    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: fix, noWait: true, settle: 1 });
+    await p.locator('.tm-rv').waitFor({ state: 'attached', timeout: 8000 });
+    await freeze(p, 110);
+    await shot(p, `mafia-anim-${name}-1-deal-390-dark`);
+    await thaw(p);
+    await dealDone(p);
+    await p.locator('.tm-card').tap();
+    await p.waitForTimeout(30);
+    await freeze(p, 140);
+    await shot(p, `mafia-anim-${name}-2-flip-390-dark`);
+    await freeze(p, 480);
+    await shot(p, `mafia-anim-${name}-3-effect-390-dark`);
+    await thaw(p);
+    await clean(p, errs, 'anim ' + name);
+    await ctx.close();
+  }
+  for (const [name, role] of [['cop', 'cop'], ['lover', 'lover'], ['don', 'don']]) {
+    const st = () => ({ ...FIX.dayGuest(), me: { id: 20, role, alive: true, canVote: false }, players: FIX.dayGuest().players.map(pl => pl.id === 20 ? { ...pl, role } : pl) });
+    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: st, scheme: 'light', local: SEEN });
+    check(`reveal light ${name}: page is light`, await p.evaluate(() => document.documentElement.getAttribute('data-scheme')) === 'light');
+    await p.locator('.tm-me-card').tap();
+    check(`reveal light ${name}: face from the role chip`, (await p.locator('.tm-card-face').getAttribute('data-role')) === role && await vis(p, '.tm-rv-ok'));
+    const bg = await p.evaluate(() => getComputedStyle(document.querySelector('.tm-rv')).backgroundColor);
+    check(`reveal light ${name}: light backdrop`, /rgba\(237, 241, 248/.test(bg), bg);
+    await shot(p, `mafia-reveal-face-${name}-390-light`);
+    await clean(p, errs, 'reveal light ' + name);
     await ctx.close();
   }
   {
@@ -469,7 +615,7 @@ if (want.has('day')) {
     const { ctx, p, errs, log } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.day, local: SEEN, act: okAct(() => FIX.vote()) });
     check('day: day look, «День 2», sun, «до голосования»', (await p.locator('.tm-sky').getAttribute('data-look')) === 'day' && (await txt(p, '.tm-phase')) === 'День 2' && (await p.locator('.tm-orb').getAttribute('data-kind')) === 'sun' && (await txt(p, '.tm-till')) === 'до голосования');
     check('day: morning result «Жертва ночи: Лёша — Любовница»', (await txt(p, '.tm-news-k')) === 'Жертва ночи' && (await txt(p, '.tm-news-n')) === 'Лёша' && (await txt(p, '.tm-news .tm-role')) === 'Любовница');
-    check('day: chat hint for the lead', (await txt(p, '.tm-panel')).includes('в чате группы') && (await txt(p, '.tm-panel')).includes('Вы ведёте день'));
+    check('day: chat hint for the lead', (await txt(p, '.tm-panel')).includes('в чате комнаты') && (await txt(p, '.tm-panel')).includes('Вы ведёте день'));
     check('day: «живы 5 из 8»', (await txt(p, '.tm-head-n')) === 'живы 5 из 8');
     check('day: lead sees «Дальше — к голосованию»', (await txt(p, '.tm-bar [data-act="next"]')) === 'Дальше — к голосованию');
     await shot(p, 'mafia-day-lead-390-dark');
@@ -766,6 +912,246 @@ if (want.has('photos')) {
   }
 }
 
+if (want.has('chat')) {
+  const KEY = 'tm-chat-' + GAME;
+  const bubbles = p => p.evaluate(() => [...document.querySelectorAll('.tm-chat-list .tm-msg')].map(n => ({ id: +n.dataset.id, mine: n.classList.contains('is-mine'), join: n.classList.contains('is-join'), name: (n.querySelector('.tm-msg-n') || {}).textContent || '', text: n.querySelector('.tm-msg-t').firstChild.textContent, at: n.querySelector('.tm-msg-at').textContent })));
+  const chatOpen = p => p.evaluate(() => { const c = document.querySelector('.tm-chat'); return !!c && !c.hidden && getComputedStyle(c).display !== 'none'; });
+  const says = log => log.filter(x => typeof x.say === 'string');
+  const atEnd = p => p.evaluate(() => { const l = document.querySelector('.tm-chat-list'); return l.scrollHeight - l.scrollTop - l.clientHeight < 41; });
+  const geo = p => p.evaluate(() => {
+    const r = s => { const n = document.querySelector(s); if (!n || n.hidden || !n.getClientRects().length) { return null; } const b = n.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
+    const hit = s => { const n = document.querySelector(s); if (!n || !n.getClientRects().length) { return false; } const b = n.getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!e && (e === n || n.contains(e)); };
+    return { ih: innerHeight, iw: innerWidth, sw: document.documentElement.scrollWidth, chat: r('.tm-chat'), dock: r('.tm-dock'), form: r('.tm-chat-form'), head: r('.tm-chat-head'), clock: r('.tm-chat-clock'), x: r('.tm-chat-x'), barHit: hit('.tm-bar .tm-btn'), clockHit: hit('.tm-chat-clock') };
+  });
+  const inside = g => !!g.chat && g.chat.left >= 0 && g.chat.right <= g.iw && g.chat.top >= 0 && (!g.dock || g.chat.bottom <= g.dock.top + 1) && g.sw <= g.iw && (!g.x || g.x.right <= g.chat.right + 0.5);
+
+  {
+    const seed = () => [msg(7, 'Всем привет! Ждём ещё двоих'), msg(31, '<b>жирный</b><img src=x>', 'all', 50000), msg(20, 'Я тут', 'all', 40000)];
+    const { ctx, p, errs, log, srv } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.lobbyGuest, chat: seed });
+    check('chat lobby: first request asks the chat from 0', polls(log)[0] && polls(log)[0].chat === 0, polls(log)[0]);
+    await p.waitForTimeout(2300);
+    const lastPoll = polls(log)[polls(log).length - 1];
+    check('chat lobby: later polls send the last message id', lastPoll.chat === srv.chat[2].id, lastPoll);
+    check('chat lobby: hint points to the room chat, not the group', (await txt(p, '.tm-hint')).includes('чате комнаты') && !(await txt(p, '.tm-panel')).includes('чате группы'));
+    check('chat lobby: «Чат» next to «Выйти из комнаты», badge 2 unread (own message not counted)', await vis(p, '.tm-dock [data-act="chat"]') && (await txt(p, '.tm-chat-btn .tm-chat-lbl')) === 'Чат' && (await txt(p, '.tm-chat-btn .tm-badge')) === '2' && await vis(p, '.tm-bar [data-act="leave"]'));
+    check('chat lobby: button label for screen readers', (await p.locator('.tm-chat-btn').getAttribute('aria-label')) === 'Чат комнаты, 2 новых' && (await p.locator('.tm-chat-btn').getAttribute('aria-expanded')) === 'false');
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    check('chat lobby: panel opens, single «Чат комнаты» title, no tabs', await chatOpen(p) && (await txt(p, '.tm-chat-t')) === 'Чат комнаты' && !(await vis(p, '.tm-chat-tabs')) && (await p.locator('.tm-chat-btn').getAttribute('aria-expanded')) === 'true');
+    const b0 = await bubbles(p);
+    check('chat lobby: 3 messages, mine on the right without a name', b0.length === 3 && b0[2].mine && b0[2].name === '' && !b0[0].mine && b0[0].name === 'Петя' && /^\d\d:\d\d$/.test(b0[0].at), b0);
+    check('chat lobby: markup in a message stays plain text', b0[1].text === '<b>жирный</b><img src=x>' && await count(p, '.tm-chat-list b') === 0 && await count(p, '.tm-chat-list img[src="x"]') === 0);
+    check('chat lobby: badge gone once read, stored per game', !(await vis(p, '.tm-chat-btn .tm-badge')) && JSON.parse(await p.evaluate(k => localStorage.getItem(k), KEY)).all === srv.chat[2].id);
+    check('chat lobby: Telegram back button closes the chat', (await tgCalls(p)).includes('back.show') && (await tgCalls(p)).includes('back.onClick'));
+    const inp = await p.locator('.tm-chat-in').evaluate(n => ({ max: n.maxLength, fs: parseFloat(getComputedStyle(n).fontSize), hint: n.getAttribute('enterkeyhint'), ph: n.placeholder }));
+    check('chat lobby: input 16px, max 300, «send» key, placeholder', inp.max === 300 && inp.fs >= 16 && inp.hint === 'send' && inp.ph === 'Сообщение', inp);
+    check('chat lobby: send disabled while empty', await p.locator('.tm-chat-send').isDisabled());
+    const g0 = await geo(p);
+    check('chat lobby: panel above the dock, action bar and timer stay visible and clickable', inside(g0) && g0.barHit && g0.clockHit && /^\d+:\d\d$/.test(await txt(p, '.tm-chat-time')), g0);
+    const small = await smallTargets(p);
+    check('chat lobby: touch targets in the chat ≥ 44 px', small.length === 0, small);
+    await shot(p, 'mafia-chat-lobby-390-dark');
+    await p.locator('.tm-chat-in').fill('  Привет,   всем!  ');
+    await p.locator('.tm-chat-in').press('Enter');
+    await p.waitForTimeout(500);
+    const s0 = says(log)[0];
+    check('chat lobby: Enter sends {say, chan:"all", chat:<last id>}', !!s0 && s0.say === 'Привет, всем!' && s0.chan === 'all' && s0.chat === srv.chat[2].id && s0.init === INIT && s0.game === GAME && !s0.act, s0);
+    const b1 = await bubbles(p);
+    check('chat lobby: my message shows once, on the right, input cleared and still focused', b1.length === 4 && b1[3].mine && b1[3].text === 'Привет, всем!' && (await p.locator('.tm-chat-in').inputValue()) === '' && await p.evaluate(() => document.activeElement && document.activeElement.classList.contains('tm-chat-in')), b1);
+    await p.waitForTimeout(2300);
+    check('chat lobby: no duplicates after the next poll', (await bubbles(p)).length === 4);
+    srv.chat.push(msg(44, 'Я тоже в игре', 'all', 0));
+    await p.waitForTimeout(2300);
+    const b2 = await bubbles(p);
+    check('chat lobby: a message from the poll arrives, list stays at the end', b2.length === 5 && b2[4].text === 'Я тоже в игре' && await atEnd(p) && !(await vis(p, '.tm-chat-new')), b2.length);
+    for (let i = 0; i < 14; i++) { srv.chat.push(msg(i % 2 ? 7 : 61, 'Сообщение ' + (i + 1), 'all', 0)); }
+    await p.waitForTimeout(2300);
+    await p.locator('.tm-chat-list').evaluate(n => { n.scrollTop = 0; });
+    await p.waitForTimeout(150);
+    srv.chat.push(msg(72, 'Новое снизу', 'all', 0));
+    await p.waitForTimeout(2300);
+    check('chat lobby: scrolled up → «Новые сообщения» pill instead of a jump', await vis(p, '.tm-chat-new') && (await p.locator('.tm-chat-list').evaluate(n => n.scrollTop)) < 10);
+    await shot(p, 'mafia-chat-new-pill-390-dark');
+    await p.locator('.tm-chat-new').tap();
+    await p.waitForTimeout(700);
+    check('chat lobby: the pill scrolls to the end and hides', await atEnd(p) && !(await vis(p, '.tm-chat-new')));
+    await p.locator('.tm-chat-x').tap();
+    await p.waitForTimeout(150);
+    check('chat lobby: × closes, back button hidden again', !(await chatOpen(p)) && (await tgCalls(p)).includes('back.offClick') && (await p.locator('.tm-chat-btn').getAttribute('aria-expanded')) === 'false');
+    srv.chat.push(msg(7, 'Начинаем?', 'all', 0));
+    await p.waitForTimeout(2300);
+    check('chat lobby: closed chat counts the new message on the button', (await txt(p, '.tm-chat-btn .tm-badge')) === '1');
+    await p.locator('.tm-chat-btn').tap();
+    await p.locator('.tm-chat-in').focus();
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(150);
+    check('chat lobby: Esc closes the chat and returns focus to the button', !(await chatOpen(p)) && await p.evaluate(() => document.activeElement && document.activeElement.classList.contains('tm-chat-btn')));
+    await clean(p, errs, 'chat lobby');
+    await ctx.close();
+  }
+  {
+    const seed = () => [msg(7, 'Утром проверим Колю', 'all', 600000), msg(44, 'Ага, конечно', 'all', 590000), msg(61, 'Убираем Комиссара?', 'mafia', 40000), msg(20, 'Сначала Доктора, он мешает', 'mafia', 30000), msg(61, 'Ок, тогда Петю', 'mafia', 20000)];
+    const { ctx, p, errs, log, srv } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.nightMafia, local: SEEN, chat: seed });
+    check('chat night mafia: badge counts both chats, red when the secret chat has news', (await txt(p, '.tm-chat-btn .tm-badge')) === '4' && await p.locator('.tm-chat-btn').evaluate(n => n.classList.contains('has-mafia')));
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    check('chat night mafia: tabs «Общий» / «Мафия», «Мафия» chosen at night', await vis(p, '.tm-chat-tabs') && (await p.locator('.tm-chat-tab[data-chan="mafia"]').getAttribute('aria-selected')) === 'true' && (await p.locator('.tm-chat').getAttribute('data-chan')) === 'mafia');
+    const bm = await bubbles(p);
+    check('chat night mafia: only the secret messages, red look, «only Mafia and Don» note', bm.length === 3 && bm.every(x => x.text !== 'Утром проверим Колю') && (await txt(p, '.tm-chat-note')).includes('только Мафия') && /rgb\(29, 11, 16\)/.test(await p.locator('.tm-chat').evaluate(n => getComputedStyle(n).backgroundImage)), bm);
+    check('chat night mafia: own secret message red on the right', await p.locator('.tm-chat-list .tm-msg.is-mine .tm-msg-b').evaluate(n => /rgb\(2[0-9]{2}, [0-9]{2}, [0-9]{2}\)/.test(getComputedStyle(n).backgroundImage)));
+    check('chat night mafia: general tab badge shows 2 unread', (await txt(p, '.tm-chat-tab[data-chan="all"] .tm-badge')) === '2');
+    const g = await geo(p);
+    check('chat night mafia: kill bar and timer stay visible', inside(g) && g.barHit && g.clockHit && (await txt(p, '.tm-bar [data-act="kill"]')) === 'Выберите игрока', g);
+    await shot(p, 'mafia-chat-night-mafia-390-dark');
+    await p.locator('.tm-chat-in').fill('Принято');
+    await p.locator('.tm-chat-send').tap();
+    await p.waitForTimeout(500);
+    check('chat night mafia: send goes to chan "mafia"', says(log).length === 1 && says(log)[0].chan === 'mafia' && (await bubbles(p)).pop().text === 'Принято');
+    await p.locator('.tm-chat-tab[data-chan="all"]').tap();
+    await p.waitForTimeout(200);
+    check('chat night mafia: general tab is read-only at night with the reason', (await txt(p, '.tm-chat-why')) === 'Ночью город спит — общий чат молчит' && !(await vis(p, '.tm-chat-form')) && (await bubbles(p)).length === 2);
+    check('chat night mafia: haptic on tab switch', (await tgCalls(p)).includes('haptic.select'));
+    await clean(p, errs, 'chat night mafia');
+    await ctx.close();
+  }
+  {
+    const seed = () => [msg(7, 'Утром проверим Колю', 'all', 600000), msg(61, 'Убираем Комиссара?', 'mafia', 40000)];
+    const { ctx, p, errs, log } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.nightCiv, local: SEEN, chat: seed });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    check('chat night civ: no tabs, no secret messages, reason instead of the input', !(await vis(p, '.tm-chat-tabs')) && (await bubbles(p)).length === 1 && !(await p.locator('.tm-chat').textContent()).includes('Комиссара') && (await txt(p, '.tm-chat-why')) === 'Ночью город спит — общий чат молчит' && !(await vis(p, '.tm-chat-form')));
+    check('chat night civ: wide «Чат комнаты» button when there is no action', (await txt(p, '.tm-chat-btn .tm-chat-lbl')) === 'Чат комнаты' && (await p.locator('.tm-dock').getAttribute('data-n')) === '0');
+    await shot(p, 'mafia-chat-night-civ-390-dark');
+    await clean(p, errs, 'chat night civ');
+    await ctx.close();
+  }
+  const dayTalk = () => {
+    const lines = [[7, 'Ну что, кто ночью не спал?'], [31, 'Я спал как младенец'], [44, 'Лёшу убили. Значит, мафия боится Любовницы'], [7, 'Или это просто наугад'], [7, 'Коля, вчера ты голосовал против Светы. Зачем?'], [44, 'Она молчала весь день, это подозрительно'], [61, 'Согласен с Колей'], [20, 'А Дима всегда соглашается с Колей'], [61, 'Нет!'], [31, 'Предлагаю голосовать за Диму'], [7, 'Я за'], [44, 'Подождите, у меня есть информация'], [44, 'Дима точно мирный, я уверен'], [20, 'Откуда такая уверенность?'], [7, 'Вот и я думаю']];
+    return lines.map(([from, text], i) => msg(from, text, 'all', (lines.length - i) * 20000));
+  };
+  for (const [w, h, scheme, tag] of [[390, 844, 'dark', '390-dark'], [390, 844, 'light', '390-light'], [320, 640, 'dark', '320-dark'], [600, 760, 'dark', '600-dark']]) {
+    const { ctx, p, errs } = await open({ viewport: { width: w, height: h }, hasTouch: true, isMobile: w < 600 }, { state: FIX.day, local: SEEN, chat: dayTalk, scheme, photos: { 7: 'https://t.me/i/userpic/320/petya.jpg', 44: 'https://maknemy.com/img/u/44.jpg' } });
+    await p.waitForTimeout(700);
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    const bd = await bubbles(p);
+    check(`chat day ${tag}: 15 messages, grouped, mine on the right`, bd.length === 15 && bd.some(x => x.join) && bd.filter(x => x.mine).length === 5 && await atEnd(p), bd.length);
+    check(`chat day ${tag}: photos as avatars, letters for the rest`, await count(p, '.tm-msg-a[data-from="44"] img') > 0 && await count(p, '.tm-msg-a[data-from="61"] img') === 0);
+    const g = await geo(p);
+    check(`chat day ${tag}: fits, «Дальше» and timer visible, no overflow`, inside(g) && g.barHit && g.clockHit, g);
+    const long = await p.evaluate(() => { const n = [...document.querySelectorAll('.tm-msg-n')].find(x => x.textContent.startsWith('Очень')); if (!n) { return null; } const r = n.getBoundingClientRect(); const bb = n.parentNode.getBoundingClientRect(); return { cut: n.scrollWidth > n.clientWidth, inBubble: r.right <= bb.right + 0.5, inChat: bb.right <= document.querySelector('.tm-chat').getBoundingClientRect().right + 0.5 }; });
+    check(`chat day ${tag}: a long name stays inside its bubble${w < 600 ? ', cut with an ellipsis' : ''}`, !!long && long.inBubble && long.inChat && (w >= 600 || long.cut), long);
+    const small = await smallTargets(p);
+    check(`chat day ${tag}: touch targets ≥ 44 px`, small.length === 0, small);
+    if (scheme === 'light') { check('chat day light: light panel', /rgb\(255, 255, 255\)/.test(await p.locator('.tm-chat').evaluate(n => getComputedStyle(n).backgroundImage))); }
+    await shot(p, `mafia-chat-day-${tag}`);
+    await clean(p, errs, `chat day ${tag}`);
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs } = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, { state: FIX.nightMafia, local: SEEN, chat: () => [msg(61, 'Убираем Комиссара?', 'mafia', 40000), msg(7, 'Утром проверим Колю', 'all', 600000)] });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    const g = await geo(p);
+    const tabsFit = await p.evaluate(() => [...document.querySelectorAll('.tm-chat-tab-t')].every(n => n.scrollWidth <= n.clientWidth + 1));
+    check('chat 320 night mafia: header fits (tabs, timer, ×), dock fits', inside(g) && g.barHit && tabsFit, { g, tabsFit });
+    await shot(p, 'mafia-chat-night-mafia-320-dark');
+    await clean(p, errs, 'chat 320 mafia');
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.voteDead, local: SEEN, chat: dayTalk });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    check('chat dead: reads the chat, «Выбывшие только читают» instead of the input', (await bubbles(p)).length === 15 && (await txt(p, '.tm-chat-why')) === 'Выбывшие только читают' && !(await vis(p, '.tm-chat-form')));
+    await shot(p, 'mafia-chat-dead-390-dark');
+    await clean(p, errs, 'chat dead');
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.lobbySpectator, chat: () => [msg(7, 'Заходите!')] });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(300);
+    check('chat spectator: «Писать могут игроки комнаты»', (await txt(p, '.tm-chat-why')) === 'Писать могут игроки комнаты' && (await bubbles(p)).length === 1);
+    await clean(p, errs, 'chat spectator');
+    await ctx.close();
+  }
+  {
+    const dayMafia = () => ({ ...FIX.dayGuest(), me: { id: 20, role: 'mafia', alive: true, canVote: false }, players: FIX.dayGuest().players.map(x => x.id === 20 ? { ...x, role: 'mafia', team: true } : x.id === 61 ? { ...x, role: 'don', team: true } : x) });
+    const { ctx, p, errs, srv } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: dayMafia, local: SEEN, chat: () => [msg(61, 'Ночью — Петю', 'mafia', 200000), msg(7, 'Доброе утро', 'all', 30000)] });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(300);
+    check('chat day mafia: «Общий» by day, input there', (await p.locator('.tm-chat-tab[data-chan="all"]').getAttribute('aria-selected')) === 'true' && await vis(p, '.tm-chat-form'));
+    await p.locator('.tm-chat-tab[data-chan="mafia"]').tap();
+    await p.waitForTimeout(200);
+    check('chat day mafia: secret tab read-only by day «Тайный чат — только ночью»', (await txt(p, '.tm-chat-why')) === 'Тайный чат — только ночью' && (await bubbles(p)).length === 1);
+    await p.locator('.tm-chat-tab[data-chan="all"]').tap();
+    srv.state = { ...FIX.nightMafia(), rev: 9 };
+    await p.waitForTimeout(2400);
+    check('chat day mafia: night falls → the open chat switches to «Мафия»', (await p.locator('.tm-chat').getAttribute('data-chan')) === 'mafia' && await vis(p, '.tm-chat-form'));
+    await clean(p, errs, 'chat day mafia');
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs, log, srv } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.dayGuest, local: SEEN, chat: () => [msg(7, 'Голосуем?')], quietNet: true, say: (body, s) => { s.state = { ...FIX.nightCiv(), rev: 6 }; return { status: 409, body: { ok: false, error: 'phase', state: view(s, body) } }; } });
+    await p.locator('.tm-chat-btn').tap();
+    await p.locator('.tm-chat-in').fill('Последнее слово');
+    await p.locator('.tm-chat-send').tap();
+    await p.waitForTimeout(500);
+    check('chat 409 phase: toast, night state applied, input replaced by the reason, text kept', (await txt(p, '.tm-toast')) === 'Сейчас в этот чат писать нельзя' && (await txt(p, '.tm-phase')) === 'Ночь 2' && (await txt(p, '.tm-chat-why')) === 'Ночью город спит — общий чат молчит' && (await p.locator('.tm-chat-in').inputValue()) === 'Последнее слово' && (await bubbles(p)).length === 1);
+    await clean(p, errs, 'chat 409');
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs, log } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.dayGuest, local: SEEN, quietNet: true, say: () => ({ status: 429, body: { ok: false, error: 'rate' } }) });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(300);
+    check('chat empty: friendly empty state', (await txt(p, '.tm-chat-empty')).startsWith('Здесь пока тихо'));
+    await p.locator('.tm-chat-in').fill('Флуд');
+    await p.locator('.tm-chat-in').press('Enter');
+    await p.waitForTimeout(500);
+    check('chat 429: «не больше 20 сообщений в минуту», text kept, send usable again', (await txt(p, '.tm-toast')).includes('20 сообщений в минуту') && (await p.locator('.tm-chat-in').inputValue()) === 'Флуд' && await p.locator('.tm-chat-send').isEnabled());
+    const t = await p.evaluate(() => { const a = document.querySelector('.tm-toast').getBoundingClientRect(); const c = document.querySelector('.tm-chat-form').getBoundingClientRect(); return { toastBottom: a.bottom, formTop: c.top }; });
+    check('chat 429: toast does not cover the input', t.toastBottom <= t.formTop, t);
+    await clean(p, errs, 'chat 429');
+    await ctx.close();
+  }
+  {
+    const seed = () => [msg(7, 'Всем удачи'), msg(44, 'И тебе')];
+    const { ctx, p, errs, srv } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.dayGuest, local: SEEN, chat: seed });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(300);
+    check('chat end: messages there before the end', (await bubbles(p)).length === 2 && await p.evaluate(k => localStorage.getItem(k) !== null, KEY));
+    srv.state = { ...FIX.done('town'), rev: 20 };
+    await p.waitForTimeout(2400);
+    check('chat end: chat closed, button gone, list wiped, storage cleared', !(await chatOpen(p)) && !(await vis(p, '.tm-chat-btn')) && await count(p, '.tm-chat-list .tm-msg') === 0 && await p.evaluate(k => localStorage.getItem(k) === null, KEY));
+    check('chat end: «Чат партии удалён — после матча история не хранится»', (await txt(p, '.tm-chat-gone')) === 'Чат партии удалён — после матча история не хранится');
+    await shot(p, 'mafia-chat-done-390-dark');
+    await clean(p, errs, 'chat end');
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.day, local: SEEN, chat: dayTalk });
+    await p.locator('.tm-chat-btn').tap();
+    await p.locator('.tm-chat-in').focus();
+    await p.setViewportSize({ width: 390, height: 470 });
+    await p.waitForTimeout(400);
+    const g = await geo(p);
+    check('chat keyboard (viewport 470 px): panel and input above the dock, all on screen', inside(g) && g.form && g.form.bottom <= g.dock.top + 1 && g.chat.top >= 0 && g.barHit && g.clockHit, g);
+    await shot(p, 'mafia-chat-keyboard-390-dark');
+    await clean(p, errs, 'chat keyboard');
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }, { state: FIX.day, local: SEEN, chat: dayTalk });
+    await p.locator('.tm-chat-btn').click();
+    const an = await p.locator('.tm-chat').evaluate(n => getComputedStyle(n).animationName);
+    check('chat reduced motion: panel appears without animation', an === 'none' && await chatOpen(p), an);
+    await clean(p, errs, 'chat motion');
+    await ctx.close();
+  }
+}
+
 if (want.has('widths')) {
   for (const [w, h] of [[320, 640], [360, 740], [390, 844], [430, 932], [600, 760]]) {
     for (const [name, fix] of [['lobbyFull', FIX.lobbyFull], ['nightDon', FIX.nightDon], ['vote', FIX.vote], ['doneTown', () => FIX.done('town')]]) {
@@ -786,8 +1172,8 @@ if (want.has('widths')) {
       });
       check(`${w}px ${name}: sky caption fits and clears the clock`, fit.phaseFits && fit.noClash && fit.subIn, fit);
       if (name === 'vote') {
-        const bar = await p.evaluate(() => { const r = document.querySelector('.tm-bar').getBoundingClientRect(); return { bottom: r.bottom, ih: innerHeight }; });
-        check(`${w}px vote: action bar sticks to the bottom`, Math.abs(bar.bottom - bar.ih) <= 1, bar);
+        const bar = await p.evaluate(() => { const r = document.querySelector('.tm-dock').getBoundingClientRect(); const c = document.querySelector('.tm-chat-btn').getBoundingClientRect(); const v = document.querySelector('.tm-bar [data-act="vote"]').getBoundingClientRect(); return { bottom: r.bottom, ih: innerHeight, chatW: c.width, voteW: v.width, sameRow: Math.abs(c.top - v.top) < 1 }; });
+        check(`${w}px vote: action dock sticks to the bottom, chat button beside the actions`, Math.abs(bar.bottom - bar.ih) <= 1 && bar.sameRow && bar.chatW >= 44 && bar.voteW >= 120, bar);
       }
       if (w === 320 || w === 600) { await shot(p, `mafia-${name}-${w}-dark`); }
       await clean(p, errs, `${w}px ${name}`);
@@ -802,6 +1188,17 @@ if (want.has('widths')) {
     check('320x568: role card and «Понятно» fit, face content fits', r.okBottom <= r.ih + 0.5 && r.faceFits, r);
     await shot(p, 'mafia-reveal-face-mafia-320-dark');
     await clean(p, errs, 'reveal 320');
+    await ctx.close();
+  }
+  for (const [name, fix, w, h] of [['doctor', FIX.nightDoctor, 320, 640], ['maniac', FIX.nightManiac, 320, 568], ['don', FIX.nightDon, 600, 760]]) {
+    const { ctx, p, errs } = await open({ viewport: { width: w, height: h }, isMobile: w < 600, hasTouch: true }, { state: fix });
+    await p.waitForFunction(() => { const r = document.querySelector('.tm-rv'); return r && r.getAttribute('data-deal') === 'done'; }, null, { timeout: 4000 }).catch(() => {});
+    await p.locator('.tm-card').tap();
+    await p.waitForTimeout(1700);
+    const r = await p.evaluate(() => { const ok = document.querySelector('.tm-rv-ok').getBoundingClientRect(); const f = document.querySelector('.tm-card-face'); const c = document.querySelector('.tm-card').getBoundingClientRect(); return { okBottom: ok.bottom, ih: innerHeight, cw: c.width, iw: innerWidth, faceFits: f.scrollHeight <= f.clientHeight + 1, sw: document.documentElement.scrollWidth }; });
+    check(`${w}x${h} ${name}: card fits, «Понятно» on screen, no overflow`, r.okBottom <= r.ih + 0.5 && r.faceFits && r.sw <= r.iw && r.cw <= r.iw, r);
+    await shot(p, `mafia-reveal-face-${name}-${w}-dark`);
+    await clean(p, errs, `reveal ${w} ${name}`);
     await ctx.close();
   }
 }
@@ -835,9 +1232,13 @@ if (want.has('motion')) {
     const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }, { state: FIX.nightCop });
     const d = await p.evaluate(() => getComputedStyle(document.querySelector('.tm-card-in')).transitionDuration);
     check('reduced motion: card flip has no transition', d === '0s', d);
+    const still = await p.evaluate(() => { const r = document.querySelector('.tm-rv'); return { deal: r.classList.contains('is-deal'), dd: r.getAttribute('data-deal'), anims: document.querySelector('.tm-card').getAnimations({ subtree: true }).filter(a => a.playState === 'running').length }; });
+    check('reduced motion: no deal flight, no shuffle', !still.deal && still.dd === 'done' && still.anims === 0, still);
     await p.locator('.tm-card').click();
     await p.waitForTimeout(80);
     check('reduced motion: face shown at once', await p.locator('.tm-rv').evaluate(n => n.classList.contains('is-open')) && await vis(p, '.tm-rv-ok'));
+    const fx = await p.evaluate(() => ({ fx: document.querySelector('.tm-rv').getAttribute('data-fx'), on: document.querySelector('.tm-rv').classList.contains('is-fx'), anims: document.querySelector('.tm-card').getAnimations({ subtree: true }).filter(a => a.playState === 'running').length }));
+    check('reduced motion: no role effect, nothing animating on the card', fx.fx === 'done' && !fx.on && fx.anims === 0, fx);
     const orb = await p.evaluate(() => getComputedStyle(document.querySelector('.tm-orb')).transitionDuration);
     check('reduced motion: orb jumps without transition', orb.split(',').every(x => x.trim() === '0s'), orb);
     await clean(p, errs, 'motion');

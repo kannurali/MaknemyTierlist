@@ -11,6 +11,10 @@
 -- текущей фазы, log — журнал событий. winner: town, mafia, maniac, none
 -- (закрыта без игры или игроки разошлись). idle — фаз подряд без ходов.
 -- rev растёт с каждым изменением: запись идёт условием «rev не менялся».
+--
+-- cm_mafia_chat — чат комнаты на время партии: chan all (общий) или mafia
+-- (тайный чат мафии), время в миллисекундах. Строки партии стираются, как
+-- только она закончилась, — история после матча не хранится.
 
 CREATE TABLE IF NOT EXISTS cm_mafia (
   id         INT UNSIGNED      NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -30,4 +34,15 @@ CREATE TABLE IF NOT EXISTS cm_mafia (
   created_at BIGINT UNSIGNED   NOT NULL,
   KEY idx_chat (chat_id, phase),
   KEY idx_due (phase, due_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cm_mafia_chat (
+  id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  game_id INT UNSIGNED    NOT NULL,
+  chan    VARCHAR(5)      NOT NULL,
+  user_id BIGINT          NOT NULL,
+  name    VARCHAR(64)     NOT NULL,
+  body    VARCHAR(600)    NOT NULL,
+  at_ms   BIGINT UNSIGNED NOT NULL,
+  KEY idx_game (game_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

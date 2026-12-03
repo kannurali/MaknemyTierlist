@@ -16,6 +16,11 @@ require_once __DIR__ . '/lib/cm/cm.php';
 //   "error": …, "state": …}.
 // POST {…, "photos": true} → {"<id>": адрес | null} — аватарки игроков из
 //   Telegram, копией на сайте (как у шахмат).
+// Чат комнаты: {…, "chat": <id>} к любому запросу → в ответе ещё "chat" —
+//   сообщения новее <id> (0 — последние). {…, "say": "текст", "chan":
+//   "all" | "mafia"} — написать; кто, куда и когда может — "talk" в
+//   состоянии. Отказ — 409 ("over", "chan", "player", "dead", "phase",
+//   "empty").
 // 403 — initData не прошли проверку подписи или устарели; 404 — комнаты нет
 // (или чат-менеджер выключен); 429 — слишком часто.
 //
@@ -71,7 +76,16 @@ if (!defined('TESTING')) {
 
     $nowMs = (int)round(microtime(true) * 1000);
     $act = $body['act'] ?? null;
-    if (is_string($act)) {
+    $say = $body['say'] ?? null;
+    if (is_string($say)) {
+        if (!rate_limit_allow('cm_mafia_say', (string)$uid, CM_MAFIA_SAY_PER_MIN, 60, time())) {
+            json_out(['ok' => false, 'error' => 'rate'], 429);
+            exit;
+        }
+        [, $g, $events] = cm_mafia_do($pdo, $id, null, null, $nowMs);
+        $chan = is_string($body['chan'] ?? null) ? $body['chan'] : 'all';
+        [$err] = $g === null ? ['none'] : cm_mafia_say($pdo, $g, $user, $chan, $say, $nowMs);
+    } elseif (is_string($act)) {
         if (!rate_limit_allow('cm_mafia_act', (string)$uid, CM_MAFIA_ACTS_PER_HOUR, 3600, time())) {
             json_out(['ok' => false, 'error' => 'rate'], 429);
             exit;
@@ -86,6 +100,8 @@ if (!defined('TESTING')) {
         exit;
     }
     $state = cm_mafia_view($g, $uid, $nowMs);
+    $after = $body['chat'] ?? null;
+    if (is_int($after) && $after >= 0) { $state['chat'] = cm_mafia_chat($pdo, $g, $uid, $after); }
     if ($err !== '') {
         json_out(['ok' => false, 'error' => $err, 'state' => $state], 409);
     } else {
