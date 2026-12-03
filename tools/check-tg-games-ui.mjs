@@ -1,12 +1,13 @@
 // Browser check for the games menu of the Mini App (/tg-app?tgWebAppStartParam=games):
 // cards, the snake level switch, previews and the full top sheet, Play links,
-// states without Telegram / without initData / on errors, layout at 360-600 px.
+// states without Telegram / without initData / on errors, layout at 360-600 px,
+// the «Мафия» card (no Play, no top) at 320-600 px in dark and light.
 // telegram-web-app.js is a stub that records calls (with or without initData,
 // dark or light), the page gets the site's Telegram CSP from public_html/.htaccess,
 // /api/tg_game.php is answered by page.route and the game pages Play opens are
 // caught by page.route too, so no real server state is touched.
 //
-//   node tools/check-tg-games-ui.mjs [static,data,sheet,play,notg,noinit,errors,empty,widths,motion,shots] [http://127.0.0.1:9481] [out-dir]
+//   node tools/check-tg-games-ui.mjs [static,data,sheet,play,notg,noinit,errors,empty,widths,mafia,motion,shots] [http://127.0.0.1:9481] [out-dir]
 //
 // Needs a PHP server over public_html and Playwright next to this script
 // (tools/node_modules, Chrome through channel: 'chrome').
@@ -15,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const want = new Set((process.argv[2] || 'static,data,sheet,play,notg,noinit,errors,empty,widths,motion,shots').split(','));
+const want = new Set((process.argv[2] || 'static,data,sheet,play,notg,noinit,errors,empty,widths,mafia,motion,shots').split(','));
 const ORIGIN = process.argv[3] || 'http://127.0.0.1:9481';
 const OUT = path.resolve(process.argv[4] || path.join(HERE, 'scratch_tg_games_shots'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -112,6 +113,7 @@ async function noOverflow(p) {
     const iw = window.innerWidth;
     const bad = [];
     for (const n of document.querySelectorAll('#tgm *')) {
+      if (n.ownerSVGElement) { continue; }
       const r = n.getBoundingClientRect();
       if (r.width && (r.right > iw + 0.5 || r.left < -0.5) && !n.closest('.tgm-sheet[hidden]')) { bad.push((n.className && n.className.baseVal === undefined ? n.className : n.tagName) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); }
     }
@@ -125,8 +127,8 @@ async function clean(p, errs, tag) {
 }
 
 if (want.has('static')) {
-  const js = fs.readFileSync(path.join(PUB, 'js', 'tg-games.js'), 'utf8');
-  const css = fs.readFileSync(path.join(PUB, 'css', 'tg-games.css'), 'utf8');
+  const js = fs.readFileSync(path.join(PUB, 'js', 'tg-games.js'), 'utf8').replace(/\r\n/g, '\n');
+  const css = fs.readFileSync(path.join(PUB, 'css', 'tg-games.css'), 'utf8').replace(/\r\n/g, '\n');
   check('static: no comments in js', !/^\s*\/\//m.test(js) && !js.includes('/*'));
   check('static: no comments in css', !css.includes('/*'));
   check('static: no innerHTML / insertAdjacentHTML / document.write', !/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(js));
@@ -145,6 +147,9 @@ if (want.has('static')) {
     return hue >= 255 && hue <= 300;
   };
   check('static: no purple hex colours', purple.filter(isPurple).length === 0, purple.filter(isPurple));
+  const page = fs.readFileSync(path.join(PUB, 'tg-app.php'), 'utf8');
+  check('static: tg-app.php loads tg-games v=3', page.includes('css/tg-games.css?v=3"') && page.includes('js/tg-games.js?v=3"'));
+  check('static: eye animation stopped under reduced motion', /prefers-reduced-motion: reduce\)[\s\S]*\.tgm-eye-glow[\s\S]*animation: none/.test(css));
 }
 
 if (want.has('data')) {
@@ -154,7 +159,13 @@ if (want.has('data')) {
   check('data: ready, expand, BackButton.hide on init', calls.includes('ready') && calls.includes('expand') && calls.includes('back.hide'), calls);
   check('data: colours set, vertical swipes untouched', calls.includes('setBackgroundColor') && calls.includes('setHeaderColor') && calls.includes('setBottomBarColor') && !calls.includes('disableVerticalSwipes'), calls);
   check('data: aria-busy cleared', await p.locator('#tgm').getAttribute('aria-busy') === 'false');
-  check('data: three cards (snake, blocks, chess)', await count(p, '.tgm-card') === 3 && await count(p, '.tgm-snake') === 1 && await count(p, '.tgm-blocks') === 1 && await count(p, '.tgm-chess') === 1);
+  check('data: four cards (snake, blocks, chess, mafia)', await count(p, '.tgm-card') === 4 && await count(p, '.tgm-snake') === 1 && await count(p, '.tgm-blocks') === 1 && await count(p, '.tgm-chess') === 1 && await count(p, '.tgm-mafia') === 1);
+  check('data: mafia card comes right after chess', await p.evaluate(() => { const c = document.querySelector('.tgm-chess'); return !!c && c.nextElementSibling === document.querySelector('.tgm-mafia'); }));
+  check('data: mafia title and lead', (await txt(p, '.tgm-mafia .tgm-name')) === 'Мафия' && (await txt(p, '.tgm-mafia .tgm-desc')) === '4\u201316 игроков, роли тайные: мафия, доктор, комиссар\u2026');
+  check('data: mafia card labelled by its title', (await p.locator('.tgm-mafia').getAttribute('aria-labelledby')) === 'tgm-t-mafia' && (await txt(p, '#tgm-t-mafia')) === 'Мафия');
+  check('data: mafia hint with the word «мафия»', (await txt(p, '.tgm-mafia .tgm-mafia-how')) === 'Открой комнату в\u00a0чате группы словом «мафия»' && (await txt(p, '.tgm-mafia .tgm-word')) === '«мафия»');
+  check('data: mafia card has no Play, no top, no levels', await count(p, '.tgm-mafia button') === 0 && await count(p, '.tgm-mafia a') === 0 && await count(p, '.tgm-mafia .tgm-board') === 0 && await count(p, '.tgm-mafia .tgm-levels') === 0);
+  check('data: mafia art is a skyline with one red window', await count(p, '.tgm-mafia svg.tgm-town') === 1 && await count(p, '.tgm-mafia .tgm-win.is-eye') === 1 && await count(p, '.tgm-mafia .tgm-win.is-lit') > 3 && await count(p, '.tgm-mafia .tgm-moon') === 1);
   check('data: dark scheme', await p.evaluate(() => document.documentElement.getAttribute('data-scheme')) === 'dark');
   check('data: chess plays Stockfish and keeps the friend hint', await count(p, '.tgm-chess .tgm-play') === 1 && (await txt(p, '.tgm-chess-how')).includes('ответь на его сообщение словом') && (await txt(p, '.tgm-word')) === '«шахматы»');
   check('data: snake easy preview = top 3 + gap + my row 27', await count(p, '.tgm-snake .tgm-row') === 4 && await count(p, '.tgm-snake .tgm-gap') === 1 && (await txt(p, '.tgm-snake .tgm-row.is-me .tgm-n')) === '27' && (await txt(p, '.tgm-snake .tgm-row.is-me .tgm-who')) === 'Тест Игрок');
@@ -368,6 +379,86 @@ if (want.has('widths')) {
   }
 }
 
+if (want.has('mafia')) {
+  const lum = hex => {
+    const m = hex.trim().match(/^#([0-9a-f]{6})$/i);
+    const n = parseInt(m[1], 16);
+    const ch = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * ch(n >> 16 & 255) + 0.7152 * ch(n >> 8 & 255) + 0.0722 * ch(n & 255);
+  };
+  const rgbHex = c => { const m = c.match(/\d+/g).slice(0, 3).map(Number); return '#' + m.map(v => v.toString(16).padStart(2, '0')).join(''); };
+  const ratio = (a, b2) => { const x = lum(a), y = lum(b2); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const rgb = c => c.match(/\d+/g).slice(0, 3).map(Number);
+  const red = c => { const [r, g, bl] = rgb(c); return r > 200 && g < 90 && bl < 110; };
+  const warm = c => { const [r, g, bl] = rgb(c); return r > 240 && g > 180 && bl < 150; };
+  const hit = (a, c) => a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b;
+  for (const scheme of ['dark', 'light']) {
+    for (const [w, h] of [[320, 640], [360, 740], [390, 844], [430, 932], [600, 760]]) {
+      const tag = `mafia ${w}px ${scheme}`;
+      const { ctx, p, errs, log } = await open({ viewport: { width: w, height: h }, isMobile: w < 600, hasTouch: w < 600 }, { scheme });
+      await p.locator('.tgm-mafia').scrollIntoViewIfNeeded();
+      await p.waitForTimeout(150);
+      const m = await p.evaluate(() => {
+        const box = n => { const r = n.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+        const lines = n => { const rg = document.createRange(); rg.selectNodeContents(n); return [...rg.getClientRects()].map(r => ({ l: r.left, t: r.top, r: r.right, b: r.bottom })); };
+        const card = document.querySelector('.tgm-mafia');
+        const art = card.querySelector('.tgm-art');
+        const eye = card.querySelector('.tgm-win.is-eye');
+        const root = getComputedStyle(document.documentElement);
+        const word = card.querySelector('.tgm-word');
+        return {
+          scheme: document.documentElement.getAttribute('data-scheme'),
+          art: box(art),
+          cap: box(card.querySelector('.tgm-cap')),
+          eye: box(eye),
+          moon: box(card.querySelector('.tgm-moon')),
+          town: box(card.querySelector('.tgm-town')),
+          text: lines(card.querySelector('.tgm-name')).concat(lines(card.querySelector('.tgm-desc'))),
+          wordRects: word.getClientRects().length,
+          ico: box(card.querySelector('.tgm-mafia-ico')),
+          how: box(card.querySelector('.tgm-mafia-how')),
+          body: box(card.querySelector('.tgm-body')),
+          eyeFill: getComputedStyle(eye).fill,
+          litFill: getComputedStyle(card.querySelector('.tgm-win.is-lit')).fill,
+          bldFill: getComputedStyle(card.querySelector('.tgm-bld')).fill,
+          skyA: root.getPropertyValue('--mf-sky-a'),
+          skyB: root.getPropertyValue('--mf-sky-b'),
+          name: getComputedStyle(card.querySelector('.tgm-name')).color,
+          desc: getComputedStyle(card.querySelector('.tgm-desc')).color,
+          hint: getComputedStyle(card.querySelector('.tgm-mafia-how')).color,
+          frame: getComputedStyle(document.body).backgroundColor,
+          glowAnim: getComputedStyle(card.querySelector('.tgm-eye-glow')).animationName
+        };
+      });
+      check(`${tag}: scheme applied`, m.scheme === scheme, m.scheme);
+      const o = await noOverflow(p);
+      check(`${tag}: no horizontal overflow`, o.sw <= o.iw && o.bad.length === 0, o);
+      check(`${tag}: caption fits the art`, m.cap.b <= m.art.b - 4 && m.text.every(r => r.r <= m.art.r - 8), { cap: m.cap, art: m.art });
+      check(`${tag}: skyline spans the art and sits on its bottom`, Math.abs(m.town.l - m.art.l) < 1 && Math.abs(m.town.r - m.art.r) < 1 && Math.abs(m.town.b - m.art.b) < 1, { town: m.town, art: m.art });
+      check(`${tag}: red window fully inside the art`, m.eye.w > 1.5 && m.eye.l >= m.art.l + 6 && m.eye.r <= m.art.r - 6 && m.eye.t >= m.art.t + 6 && m.eye.b <= m.art.b - 4, { eye: m.eye, art: m.art });
+      check(`${tag}: red window not under the caption text`, m.text.every(r => !hit(r, m.eye)), { eye: m.eye });
+      check(`${tag}: moon inside the art, clear of the caption`, m.moon.l >= m.art.l && m.moon.r <= m.art.r && m.moon.t >= m.art.t && m.text.every(r => !hit(r, m.moon)), { moon: m.moon });
+      check(`${tag}: red window is red, lit windows warm`, red(m.eyeFill) && warm(m.litFill), { eye: m.eyeFill, lit: m.litFill });
+      check(`${tag}: lead readable on the sky (>= 4.5:1)`, ratio(rgbHex(m.desc), m.skyA) >= 4.5 && ratio(rgbHex(m.name), m.skyA) >= 4.5, { desc: m.desc, name: m.name, sky: m.skyA, r: ratio(rgbHex(m.desc), m.skyA).toFixed(2) });
+      check(`${tag}: buildings stand out from the sky`, ratio(rgbHex(m.bldFill), m.skyB) >= 1.5, { bld: m.bldFill, sky: m.skyB });
+      check(`${tag}: «мафия» stays on one line`, m.wordRects === 1, m.wordRects);
+      check(`${tag}: hint icon 44px and hint inside the card body`, m.ico.w >= 44 && m.ico.h >= 44 && m.how.l >= m.body.l && m.how.r <= m.body.r + 0.5 && m.how.b <= m.body.b + 0.5, { ico: m.ico, how: m.how, body: m.body });
+      check(`${tag}: eye glow pulses`, m.glowAnim === 'tgm-eye', m.glowAnim);
+      check(`${tag}: mafia adds no requests`, log.length === 1 && log[0].act === 'tops', log);
+      if (w === 390) {
+        await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await p.waitForTimeout(250);
+        await p.screenshot({ path: `${OUT}/games-mafia-390-${scheme}.png` });
+      }
+      if (w === 320 || w === 600) {
+        await p.locator('.tgm-mafia').screenshot({ path: `${OUT}/games-mafia-card-${w}-${scheme}.png` });
+      }
+      await clean(p, errs, tag);
+      await ctx.close();
+    }
+  }
+}
+
 if (want.has('motion')) {
   const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   await p.waitForLoadState('networkidle');
@@ -376,6 +467,7 @@ if (want.has('motion')) {
   await p.waitForTimeout(700);
   const bb = await pixels();
   check('reduced motion: snake art stays still', a === bb);
+  check('reduced motion: mafia red window does not pulse', await p.locator('.tgm-eye-glow').evaluate(n => getComputedStyle(n).animationName) === 'none');
   await clean(p, errs, 'motion reduce');
   await ctx.close();
   const r2 = await open({ viewport: { width: 390, height: 844 } });
