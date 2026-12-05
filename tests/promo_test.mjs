@@ -1499,6 +1499,112 @@ test('конец паузы одной датой возвращает свои 
     }
 });
 
+// ============================================================================
+//  Donatov.net
+// ============================================================================
+
+// Donatov.net с 5 декабря 2026 года занимает трейды и новости: все четыре
+// места. Это проданная реклама (есть advertiser), поэтому пауза своих
+// кампаний её не прячет: борта, нижняя полоса и окно на этих страницах
+// возвращаются. Калькулятор, сток и розыгрыши остаются на паузе с курсом.
+const { DONATOV } = PROMO;
+const DONATOV_RUN = Date.parse('2026-12-10T12:00:00Z');
+
+test('DONATOV занимает все четыре места трейдов и новостей', () => {
+    assert.deepEqual(DONATOV.slots, ['strip', 'rail', 'dock', 'popup']);
+    assert.deepEqual(DONATOV.pages, ['news', 'trading']);
+    assert.equal(DONATOV.enabled, true);
+    assert.equal(DONATOV.start, '2026-12-05');
+    assert.equal(DONATOV.end, '');
+    assert.equal(safeHref(DONATOV.href), 'https://click.donatov.net/maknemy');
+    assert.equal(DONATOV.advertiser, 'Donatov.net');
+    const size = { strip: [1200, 300], rail: [300, 1200], dock: [640, 200], popup: [800, 800] };
+    for (const key of Object.keys(size)) {
+        const cre = PROMO.creativeFor(DONATOV, key);
+        assert.ok(cre, `у ${key} должен быть макет`);
+        assert.ok(cre.src.startsWith('/assets/promo/donatov-'), key);
+        assert.deepEqual([cre.w, cre.h], size[key], `размер макета ${key}`);
+        assert.equal(cre.anim, false, key);
+    }
+    assert.equal(PROMO.creativeFor(DONATOV, 'dockMini'), null,
+        'мини-макет 810×224 при 48 px не читается — свёрнутая полоса берёт текст');
+    assert.equal(PROMO.dockTextKey(DONATOV), 'promo.donatovDockText');
+    assert.ok(DONATOV.textKey && DONATOV.ctaKey);
+    assert.equal(DONATOV.popup.maxPerWeek, 3);
+    assert.equal(DONATOV.erid, '');
+    for (const other of [HOUSE_TG, HOUSE_SLOT, HOUSE_GIVEAWAY, HOUSE_HALLOWEEN, HOUSE_HELLFIRE,
+        HOUSE_CHANNEL, HOUSE_COURSE, PLAYEROK, STARVELL, KUPA]) {
+        assert.notEqual(DONATOV.id, other.id);
+    }
+});
+
+test('макеты Donatov лежат в assets/promo', () => {
+    const fs = require('node:fs');
+    for (const key of DONATOV.slots) {
+        const cre = PROMO.creativeFor(DONATOV, key);
+        assert.ok(fs.existsSync(new URL('../public_html' + cre.src, import.meta.url)), cre.src);
+    }
+});
+
+test('текст Donatov переведён на все языки', () => {
+    const I18N = require('../public_html/js/i18n.js');
+    for (const lang of I18N.supported()) {
+        for (const key of [DONATOV.textKey, DONATOV.ctaKey, 'promo.donatovDockText']) {
+            const s = I18N.t(key, lang);
+            assert.ok(s && s !== key, `${lang}: ${key}`);
+        }
+    }
+    assert.equal(I18N.t(DONATOV.ctaKey, 'ru'), 'Пополнить Robux');
+});
+
+test('на трейдах и новостях Donatov перебивает паузу, курс и кампанию из админки', () => {
+    for (const page of ['news', 'trading']) {
+        for (const slot of SLOTS) {
+            assert.equal(houseFor(slot, DONATOV_RUN, page).id, DONATOV.id, `${page} / ${slot}`);
+            assert.deepEqual(eligible(PAID_EVERYWHERE, slot, DONATOV_RUN, page), [DONATOV], `${page} / ${slot}`);
+        }
+        assert.equal(popupPick({}, {}, DONATOV_RUN, 0, page).id, DONATOV.id, page);
+        assert.equal(popupPick(PAID_EVERYWHERE, {}, DONATOV_RUN, 0, page).id, DONATOV.id, page);
+    }
+});
+
+test('Donatov не выходит за трейды и новости', () => {
+    for (const slot of SLOTS) {
+        assert.equal(houseFor(slot, DONATOV_RUN, 'tierlist').id, KUPA.id, `тирлист у Kupa: ${slot}`);
+        for (const page of ['calc', 'stock', 'giveaways']) {
+            const c = houseFor(slot, DONATOV_RUN, page);
+            assert.notEqual(c && c.id, DONATOV.id, `${page} / ${slot}`);
+        }
+    }
+    assert.equal(houseFor('strip', DONATOV_RUN, 'calc').id, HOUSE_COURSE.id, 'калькулятор на паузе с курсом');
+    assert.equal(houseFor('rail', DONATOV_RUN, 'stock'), null, 'сток на паузе без бортов');
+    const c = houseFor('rail', DONATOV_RUN);
+    assert.notEqual(c && c.id, DONATOV.id, 'без страницы (предпросмотр админки)');
+});
+
+test('Donatov начинается 5 декабря по Москве', () => {
+    const first = dayBoundsMsk('2026-12-05');
+    for (const page of ['news', 'trading']) {
+        assert.equal(houseFor('strip', first.startMs - 1, page).id, HOUSE_COURSE.id, `4 декабря ещё курс: ${page}`);
+        assert.equal(houseFor('rail', first.startMs - 1, page), null, `4 декабря бортов нет: ${page}`);
+        for (const slot of SLOTS) {
+            assert.equal(houseFor(slot, first.startMs, page).id, DONATOV.id, `5 декабря уже Donatov: ${page} / ${slot}`);
+        }
+    }
+});
+
+test('выключенный Donatov возвращает трейды и новости паузе с курсом', () => {
+    DONATOV.enabled = false;
+    try {
+        for (const page of ['news', 'trading']) {
+            assert.equal(houseFor('strip', DONATOV_RUN, page).id, HOUSE_COURSE.id, page);
+            assert.equal(houseFor('rail', DONATOV_RUN, page), null, page);
+        }
+    } finally {
+        DONATOV.enabled = true;
+    }
+});
+
 // ------------------------------------------------ stampFor / штамп «итоги сегодня»
 
 test('штамп розыгрыша виден только в свой день по Москве', () => {

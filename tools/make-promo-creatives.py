@@ -34,6 +34,11 @@ The relettered sources are our edit of the advertiser's art, not theirs; they
 ship under new names because /assets images are cached for an hour, and the
 popup keeps using kupa-popup.webp.
 
+Donatov: delivered strip, rail, dock and popup at slot size (the rail 300x1200 is
+kept as delivered, like Starvell's).  Its 810x224 "mobile mini" is not converted
+for the same reason as Starvell's: the folded bar shows the dock creative as a
+thumbnail next to the line promo.donatovDockText.
+
 The source images are not in the repository: they are the advertiser's originals
 and weigh ~2 MB together.  Point --src at the directory holding them (searched
 recursively, so unpacked zip folders work); PNG and WebP are both read.  Files
@@ -45,6 +50,7 @@ Usage:
     python tools/make-promo-creatives.py --advertiser starvell --src ~/Downloads/starvell
     python tools/make-promo-creatives.py --advertiser kupa --src ~/Downloads/kupa
     python tools/make-promo-creatives.py --advertiser kupa-robux --src ~/kupa-robux
+    python tools/make-promo-creatives.py --advertiser donatov --src ~/Downloads/donatov
 """
 
 import argparse
@@ -84,6 +90,12 @@ ADVERTISERS = {
         "rail": (300, 1200, 300, 1200, 300000),
         "dock": (640, 200, 640, 200, 200000),
         "dockMini": (374, 47, 374, 47, 100000),
+    },
+    "donatov": {
+        "strip": (1200, 300, 1200, 300, 400000),
+        "rail": (300, 1200, 300, 1200, 300000),
+        "dock": (640, 200, 640, 200, 200000),
+        "popup": (800, 800, 800, 800, 400000),
     },
 }
 
