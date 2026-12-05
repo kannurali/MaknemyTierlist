@@ -125,7 +125,7 @@ echo <<<HTML
   </main>
 </div>
 
-<script src="/js/promo.js?v=42"></script>
+<script src="/js/promo.js?v=43"></script>
 <script src="/js/promo-admin.js?v=10"></script>
 </body>
 </html>

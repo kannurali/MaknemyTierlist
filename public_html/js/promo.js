@@ -94,6 +94,7 @@
     "c_muryn4isxftf": "promo.channelDockText",
     "house-tg-bloxfruits": "promo.channelDockText",
     "starvell-2026-10": "promo.starvellDockText",
+    "donatov-2026-12": "promo.donatovDockText",
     "house-giveaway-halloween-2026": "promo.halloweenGiveawayDockText",
     "house-giveaway-hellfire-2026": "promo.hellfireGiveawayDockText"
   };
@@ -825,6 +826,32 @@
     notes: ""
   };
 
+  var DONATOV = {
+    id: "donatov-2026-12",
+    name: "donatov-2026-12",
+    advertiser: "Donatov.net",
+    enabled: true,
+    weight: 1,
+    start: "2026-12-05",
+    end: "",
+    href: "https://click.donatov.net/maknemy",
+    text: "",
+    cta: "",
+    textKey: "promo.donatovText",
+    ctaKey: "promo.donatovCta",
+    erid: "",
+    pages: ["news", "trading"],
+    slots: ["strip", "rail", "dock", "popup"],
+    creatives: {
+      strip: { src: "/assets/promo/donatov-strip.webp", w: 1200, h: 300,  anim: false, poster: "" },
+      rail:  { src: "/assets/promo/donatov-rail.webp",  w: 300,  h: 1200, anim: false, poster: "" },
+      dock:  { src: "/assets/promo/donatov-dock.webp",  w: 640,  h: 200,  anim: false, poster: "" },
+      popup: { src: "/assets/promo/donatov-popup.webp", w: 800,  h: 800,  anim: false, poster: "" }
+    },
+    popup: { delayMs: 12000, capHours: 24, maxPerWeek: 3 },
+    notes: ""
+  };
+
   var HOUSE_COURSE = {
     id: "house-trade-course",
     name: "house-trade-course",
@@ -854,7 +881,7 @@
     pages: ["news", "calc", "trading", "stock", "giveaways"]
   };
 
-  var BOOKED = [KUPA, HOUSE_HELLFIRE, PLAYEROK, STARVELL];
+  var BOOKED = [KUPA, DONATOV, HOUSE_HELLFIRE, PLAYEROK, STARVELL];
 
   function bookedFor(campaign, slot, now, page) {
     return campaign.enabled
@@ -959,6 +986,7 @@
     PLAYEROK: PLAYEROK,
     STARVELL: STARVELL,
     KUPA: KUPA,
+    DONATOV: DONATOV,
     bookedOn: bookedOn,
     houseFor: houseFor,
     popupPick: popupPick,
