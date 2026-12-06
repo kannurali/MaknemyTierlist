@@ -991,6 +991,12 @@ test('мини-приложение: ключ раздела — переход 
     assert_eq('/tg-app?tgWebAppStartParam=chessbot', $map['chessbot'] ?? null, 'ключ только в initData — перезагрузка с ключом');
     $bad = $render(['tgWebAppStartParam' => 'ch0']);
     assert_eq(false, strpos($bad, 'js/tg-chess.js'), 'ch0 — не партия');
+    $dr = $render(['tgWebAppStartParam' => 'dr7']);
+    assert_true(strpos($dr, 'js/tg-checkers.js') !== false && strpos($dr, 'css/tg-checkers.css') !== false, 'партия в шашки');
+    assert_true(strpos($dr, '<main class="td" id="td"') !== false);
+    assert_eq([false, false, false, false], [strpos($dr, 'js/tg-open.js'), strpos($dr, 'js/tg-app.js'), strpos($dr, 'ta-skel'), strpos($dr, 'js/tg-chess.js')]);
+    assert_eq(false, strpos($render(['tgWebAppStartParam' => 'dr0']), 'js/tg-checkers.js'), 'dr0 — не партия');
+    assert_true(strpos(file_get_contents(__DIR__ . '/../public_html/js/tg-open.js'), '(?:ch|dr|mf)') !== false, 'ключ шашек только в initData — перезагрузка');
     $open = file_get_contents(__DIR__ . '/../public_html/js/tg-open.js');
     assert_true(strpos($open, '/tg-app?tgWebAppStartParam=') !== false, 'ключ партии только в initData — перезагрузка с ключом');
     $sn = $render(['tgWebAppStartParam' => 'snake']);
