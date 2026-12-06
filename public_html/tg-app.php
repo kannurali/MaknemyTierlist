@@ -59,8 +59,8 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title>Мафия — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-mafia.css?v=2" />
-<script src="js/tg-mafia.js?v=2" defer></script>
+<link rel="stylesheet" href="css/tg-mafia.css?v=3" />
+<script src="js/tg-mafia.js?v=3" defer></script>
 <?php elseif ($tgMenu): ?>
 <title>Игры — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>

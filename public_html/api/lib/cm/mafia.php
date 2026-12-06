@@ -10,8 +10,11 @@
 // игроки входят сами, создатель начинает игру. Дальше круги: ночь (ходы
 // ролей) → день (обсуждение в чате) → голосование. Фазу двигает любой запрос
 // комнаты (мини-приложение спрашивает раз в 2 с), а когда в комнате никого —
-// cron (cm_mafia_tick). Бот пишет в группу утро, начало голосования и его
-// итог; сообщение комнаты правит при старте и в конце.
+// cron (cm_mafia_tick). Ход партии (ночь, кто погиб, день, голосование и его
+// итог, кто вышел) идёт строками в общий чат комнаты (просьба владельца
+// 07.12.2026: «все такие сообщения внутри чата игры, а не засорять общий
+// чат»). В группу бот пишет только итог партии; сообщение комнаты правит
+// при старте и в конце.
 //
 // Правила — чистые функции mf_* над массивом игры, без базы и Telegram.
 // Хранение, сообщения и команда — cm_mafia_*. Комната — одна строка
@@ -39,6 +42,7 @@ const CM_MAFIA_CHANS = ['all', 'mafia'];
 const CM_MAFIA_SAY_MAX = 300;
 const CM_MAFIA_SAY_PER_MIN = 20;
 const CM_MAFIA_CHAT_LAST = 200;
+const CM_MAFIA_CHAT_EVENTS = ['start', 'night', 'dead', 'calm', 'day', 'vote', 'voted', 'novote', 'left'];
 
 // --------------------------------------------------------------------------
 //  Правила
@@ -561,11 +565,14 @@ function cm_mafia_do(PDO $pdo, int $id, ?array $user, ?array $body, int $nowMs, 
         if (!$changed) { return [$err, $g, []]; }
         if (!cm_mafia_save($pdo, $g, $n)) { continue; }
         $n = cm_mafia_get($pdo, $id);
+        $events = array_slice($n['log'], count($g['log']));
         if ($g['phase'] !== 'done' && $n['phase'] === 'done') {
             cm_mafia_score($pdo, $n);
             cm_mafia_chat_drop($pdo, $id);
+        } elseif ($n['phase'] !== 'done') {
+            cm_mafia_chat_events($pdo, $id, $events, $nowMs);
         }
-        return [$err, $n, array_slice($n['log'], count($g['log']))];
+        return [$err, $n, $events];
     }
     return ['busy', cm_mafia_get($pdo, $id), []];
 }
@@ -700,6 +707,19 @@ function cm_mafia_chat_drop(PDO $pdo, int $id): void {
     $pdo->prepare('DELETE FROM cm_mafia_chat WHERE game_id = :g')->execute([':g' => $id]);
 }
 
+// События партии из CM_MAFIA_CHAT_EVENTS — строками общего чата комнаты:
+// user_id 0, имени нет, тело — JSON события из журнала (в журнале нет
+// тайного: роль открыта только у выбывших). Текст и вид строки собирает
+// мини-приложение. Конец партии сюда не попадает — чат тут же стирается.
+function cm_mafia_chat_events(PDO $pdo, int $id, array $events, int $nowMs): void {
+    $st = null;
+    foreach ($events as $e) {
+        if (!in_array((string)($e['t'] ?? ''), CM_MAFIA_CHAT_EVENTS, true)) { continue; }
+        $st = $st ?? $pdo->prepare("INSERT INTO cm_mafia_chat (game_id, chan, user_id, name, body, at_ms) VALUES (:g, 'all', 0, '', :b, :at)");
+        $st->execute([':g' => $id, ':b' => json_encode($e, JSON_UNESCAPED_UNICODE), ':at' => $nowMs]);
+    }
+}
+
 // --------------------------------------------------------------------------
 //  Сообщения в группе
 // --------------------------------------------------------------------------
@@ -741,64 +761,42 @@ function cm_mafia_result_text(array $g): string {
     return implode("\n", $lines);
 }
 
-function cm_mafia_event_text(array $g, array $e): string {
-    $t = (string)($e['t'] ?? '');
-    $who = isset($e['id']) ? cm_mafia_who($g, (int)$e['id']) : '';
-    $role = isset($e['role']) ? cm_mafia_role((string)$e['role']) : '';
-    switch ($t) {
-        case 'dead':   return cm_t('mafia_dead', ['name' => $who, 'role' => $role]);
-        case 'calm':   return cm_t('mafia_calm');
-        case 'day':    return cm_t('mafia_day', ['r' => (int)$e['r'], 'min' => intdiv(CM_MAFIA_SPAN['day'], 60)]);
-        case 'vote':   return cm_t('mafia_vote', ['sec' => CM_MAFIA_SPAN['vote']]);
-        case 'voted':  return cm_t('mafia_voted', ['name' => $who, 'role' => $role]);
-        case 'novote': return cm_t('mafia_novote');
-        case 'night':  return cm_t('mafia_night', ['r' => (int)$e['r']]);
-        case 'left':   return cm_t('mafia_left', ['name' => $who, 'role' => $role]);
-    }
-    return '';
-}
-
 /**
  * События $events (только что записанные) — в группу. start — правка
- * сообщения комнаты; конец игры — итог с ролями и правка сообщения комнаты;
- * остальное — одно сообщение на шаг (утро, голосование, его итог и ночь).
- * Комната закрыта без игры — только правка. Бота в чате больше нет — молча.
+ * сообщения комнаты; конец игры с победителем — итог с ролями отдельным
+ * сообщением и правка сообщения комнаты; комната закрыта без игры или
+ * игроки разошлись — только правка. Ход партии (ночь, утро, голосование,
+ * кто выбыл) в группу не идёт — он в чате комнаты (cm_mafia_chat_events).
+ * Бота в чате больше нет — молча.
  */
 function cm_mafia_announce(PDO $pdo, array $cfg, callable $send, array $g, array $events, int $now): void {
-    if (!$events) { return; }
-    $ctx = cm_tick_ctx($pdo, $cfg, $send, $g['chat_id'], $now);
-    if ($ctx === null || $ctx['bot'] === '') { return; }
-    $bot = (string)$ctx['bot'];
-    $lines = [];
     $edit = '';
-    $started = false;
+    $line = '';
     foreach ($events as $e) {
         $t = (string)($e['t'] ?? '');
         if ($t === 'start') {
-            $started = true;
             $edit = cm_mafia_start_text($g);
         } elseif ($t === 'end') {
             $why = (string)($e['why'] ?? '');
             if ($why === 'lobby' || $why === 'host') {
                 $edit = cm_t('mafia_closed');
             } elseif ($why === 'idle') {
-                $lines[] = cm_t('mafia_idle');
                 $edit = cm_t('mafia_idle');
             } else {
-                $lines[] = cm_mafia_result_text($g);
-                $edit = cm_mafia_start_text($g) . "\n\n" . cm_mafia_result_text($g);
+                $line = cm_mafia_result_text($g);
+                $edit = cm_mafia_start_text($g) . "\n\n" . $line;
             }
-        } elseif (!($t === 'night' && $started)) {
-            $line = cm_mafia_event_text($g, $e);
-            if ($line !== '') { $lines[] = $line; }
         }
     }
-    $done = $g['phase'] === 'done';
-    if ($lines) {
-        cm_say($ctx, $g['chat_id'], implode("\n", $lines), ['buttons' => cm_mafia_buttons($bot, $g['id'], $done ? 'mafia_btn_view' : 'mafia_btn_open')]);
+    if ($edit === '' && $line === '') { return; }
+    $ctx = cm_tick_ctx($pdo, $cfg, $send, $g['chat_id'], $now);
+    if ($ctx === null || $ctx['bot'] === '') { return; }
+    $buttons = cm_mafia_buttons((string)$ctx['bot'], $g['id'], $g['phase'] === 'done' ? 'mafia_btn_view' : 'mafia_btn_open');
+    if ($line !== '') {
+        cm_say($ctx, $g['chat_id'], $line, ['buttons' => $buttons]);
     }
     if ($edit !== '') {
-        cm_edit($ctx, $g['msg_id'], $edit, cm_mafia_buttons($bot, $g['id'], $done ? 'mafia_btn_view' : 'mafia_btn_open'));
+        cm_edit($ctx, $g['msg_id'], $edit, $buttons);
     }
 }
 

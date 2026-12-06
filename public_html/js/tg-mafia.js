@@ -366,6 +366,17 @@
         none: "Сейчас писать нельзя"
       },
       gone: "Чат партии удалён\u00a0— после матча история не\u00a0хранится",
+      sys: {
+        start: "Роли розданы\u00a0— игра началась",
+        night: "\u00a0· город засыпает, просыпается мафия",
+        day: "\u00a0· город просыпается, обсуждаем",
+        vote: "\u00a0· выбираем, кого изгнать",
+        calm: "Этой ночью никто не\u00a0погиб",
+        novote: "Город не\u00a0договорился\u00a0— никого не\u00a0изгнали",
+        dead: ["Этой ночью погибает ", ""],
+        voted: ["Город изгоняет ", ""],
+        left: ["", " выходит из\u00a0игры"]
+      },
       newForms: ["новое", "новых", "новых"],
       err: {
         over: "Игра уже закончилась",
@@ -2062,7 +2073,7 @@
     var s = chatSeen();
     var n = 0;
     for (var i = chat.list.length - 1; i >= 0 && chat.list[i].id > s[ch]; i--) {
-      if (chat.list[i].chan === ch && !isMe(chat.list[i].from)) { n++; }
+      if (chat.list[i].chan === ch && !chat.list[i].sys && !isMe(chat.list[i].from)) { n++; }
     }
     return n;
   }
@@ -2075,13 +2086,20 @@
     for (var i = 0; i < arr.length; i++) {
       var m = arr[i];
       if (!m || typeof m.id !== "number" || m.id <= 0 || chat.has[m.id] || typeof m.text !== "string" || m.text === "") { continue; }
+      var from = typeof m.from === "number" ? m.from : 0;
+      var sys = null;
+      if (from === 0) {
+        sys = sysOf(m.text);
+        if (!sys) { continue; }
+      }
       chat.has[m.id] = true;
       chat.list.push({
         id: m.id,
-        from: typeof m.from === "number" ? m.from : 0,
+        from: from,
         name: typeof m.name === "string" ? m.name : "",
         chan: m.chan === "mafia" ? "mafia" : "all",
         text: m.text,
+        sys: sys,
         at: typeof m.at === "number" ? m.at : now()
       });
       if (m.id > chat.last) { chat.last = m.id; }
@@ -2451,10 +2469,10 @@
     for (var i = 0; i < chat.list.length; i++) {
       var m = chat.list[i];
       if (m.chan !== chat.tab || m.id <= chat.shownId) { continue; }
-      list.appendChild(bubble(m, chat.prev));
+      list.appendChild(m.sys ? sysLine(m) : bubble(m, chat.prev));
       chat.prev = m;
       chat.shownId = m.id;
-      if (!isMe(m.from)) { news++; }
+      if (!m.sys && !isMe(m.from)) { news++; }
     }
     ui.chatEmpty.hidden = !!list.firstChild;
     ui.chatEmpty.textContent = T.chat.empty[chat.tab];
@@ -2518,6 +2536,40 @@
     return li;
   }
 
+  var SYS_ICON = { start: "card", night: "moon", day: "sun", vote: "hand", calm: "sun", novote: "hand", dead: "moon", voted: "hand", left: "door" };
+  function sysOf(text) {
+    var e = null;
+    try { e = JSON.parse(text); } catch (x) { e = null; }
+    if (!e || typeof e !== "object" || typeof e.t !== "string" || !Object.prototype.hasOwnProperty.call(SYS_ICON, e.t)) { return null; }
+    return e;
+  }
+  function sysLine(m) {
+    var e = m.sys;
+    var s = T.chat.sys[e.t];
+    var r = typeof e.r === "number" ? e.r : 0;
+    var phase = e.t === "start" || e.t === "night" || e.t === "day" || e.t === "vote";
+    var li = el("li", "tm-sys");
+    li.setAttribute("data-id", String(m.id));
+    li.setAttribute("data-t", e.t);
+    li.setAttribute("data-k", phase ? "phase" : "event");
+    var p = el("p", "tm-sys-p");
+    p.appendChild(icon(SYS_ICON[e.t]));
+    var t = el("span", "tm-sys-t");
+    if (e.t === "night") { t.textContent = T.night + r + s; }
+    else if (e.t === "day") { t.textContent = T.day + r + s; }
+    else if (e.t === "vote") { t.textContent = T.vote + s; }
+    else if (typeof s === "string") { t.textContent = s; }
+    else {
+      if (s[0]) { t.appendChild(document.createTextNode(s[0])); }
+      t.appendChild(el("b", "tm-sys-n", nameOf(typeof e.id === "number" ? e.id : 0)));
+      if (s[1]) { t.appendChild(document.createTextNode(s[1])); }
+    }
+    p.appendChild(t);
+    var tag = Array.isArray(s) ? roleTag(e.role) : null;
+    if (tag) { p.appendChild(tag); }
+    li.appendChild(p);
+    return li;
+  }
   function sendChat() {
     if (chat.busy || !st || chat.gone || !ui) { return; }
     var text = ui.chatIn.value.replace(/\s+/g, " ").trim();
