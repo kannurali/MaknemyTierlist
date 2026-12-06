@@ -74,6 +74,7 @@
   --mf-moon: #eef3ff;
   --mf-moon-glow: rgba(180, 205, 255, .3);
   --mf-ico: #6fb6ff;
+  --ck-trail: rgba(238, 243, 255, .92);
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --display: "Bootshaus", var(--font);
@@ -142,6 +143,7 @@
   --mf-moon: #9fb3df;
   --mf-moon-glow: rgba(255, 255, 255, .7);
   --mf-ico: #2366d1;
+  --ck-trail: rgba(11, 19, 41, .7);
 }
 
 html {
@@ -747,6 +749,63 @@ button { font: inherit; color: inherit; }
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.tgm-ck {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  display: block;
+  width: 205px;
+  height: 124px;
+}
+.tgm-ck-hl {
+  fill: var(--hl);
+}
+.tgm-ck-hl.is-from {
+  opacity: .5;
+}
+.tgm-ck-trail {
+  fill: none;
+  stroke: var(--ck-trail);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: .1 7;
+}
+.tgm-ck-side,
+.tgm-ck-face {
+  stroke: #0b1020;
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+}
+.tgm-ck-groove {
+  fill: none;
+  stroke-width: 2.6;
+}
+.tgm-ck-pc.is-w .tgm-ck-face { fill: #fbf8f0; }
+.tgm-ck-pc.is-w .tgm-ck-side { fill: #cfc6b2; }
+.tgm-ck-pc.is-w .tgm-ck-groove { stroke: #ddd5c3; }
+.tgm-ck-pc.is-b .tgm-ck-face { fill: #4a4541; }
+.tgm-ck-pc.is-b .tgm-ck-side { fill: #262321; }
+.tgm-ck-pc.is-b .tgm-ck-groove { stroke: #5f5953; }
+.tgm-ck-pc.is-cut {
+  opacity: .5;
+}
+.tgm-ck-crown {
+  fill: #ffc53d;
+  stroke: #0b1020;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.tgm-ck-band {
+  fill: #f08c00;
+}
+.tgm-ck-pc {
+  filter: drop-shadow(0 3px 3px rgba(0, 5, 16, .45));
+}
+.tgm-checkers .tgm-cap {
+  max-width: 54%;
 }
 
 .tgm-mafia-art {

@@ -29,11 +29,22 @@
 // 2026-11-28-cm-chess960.sql); у обычной партии там пусто. Пока колонки нет,
 // «шахматы 960» отвечают «не настроено», обычные партии пишутся без неё.
 // Счёт — общий с обычными шахматами.
+//
+// Pre-move (просьба владельца 07.12.2026, как на chess.com): пока ходит
+// соперник, игрок ставит цепочку своих ходов (до CM_CHESS_PRE_MAX). Она
+// лежит у партии в premove («b e7e5 g8f6» — сторона и ходы) и срабатывает
+// сразу после хода соперника, за CM_CHESS_PRE_MS с часов игрока: первый
+// ход цепочки, если он разрешён, иначе цепочка сбрасывается целиком.
+// Цепочка бывает только у стороны, которая ждёт. Колонка — миграция
+// 2026-12-07-cm-chess-premove.sql; пока её нет, view отдаёт pre = null, и
+// мини-приложение держит цепочку у себя и ходит ею само.
 
 const CM_CHESS_DEFAULT = 10;
 const CM_CHESS_MAX     = 30;
 const CM_CHESS_FIRST   = 180;
 const CM_CHESS_960     = 1000;
+const CM_CHESS_PRE_MAX = 10;
+const CM_CHESS_PRE_MS  = 100;
 
 function cm_chess_ready(PDO $pdo): bool {
     try {
@@ -67,6 +78,8 @@ function cm_chess_get(PDO $pdo, int $id): ?array {
               'msg_id', 'rev', 'created_at'] as $k) { $r[$k] = (int)$r[$k]; }
     foreach (['fen', 'draw_by', 'status', 'result', 'reason'] as $k) { $r[$k] = (string)$r[$k]; }
     $r['start_fen'] = (string)($r['start_fen'] ?? '');
+    $r['pre_on'] = array_key_exists('premove', $r);
+    $r['premove'] = (string)($r['premove'] ?? '');
     $r['moves'] = (string)$r['moves'] === '' ? [] : explode(' ', (string)$r['moves']);
     $r['san'] = (string)$r['san'] === '' ? [] : explode(' ', (string)$r['san']);
     return $r;
@@ -105,11 +118,25 @@ function cm_chess_save(PDO $pdo, array $g, array $set): bool {
     return $st->rowCount() > 0;
 }
 
-// Поля конца партии: часы замирают на том, что осталось.
+// Поля конца партии: часы замирают на том, что осталось, цепочка pre-move
+// пропадает.
 function cm_chess_end_set(array $g, string $result, string $reason, int $nowMs): array {
     $c = cm_chess_clock($g, $nowMs);
-    return ['status' => 'done', 'result' => $result, 'reason' => $reason, 'draw_by' => '', 'due_at' => 0,
+    $set = ['status' => 'done', 'result' => $result, 'reason' => $reason, 'draw_by' => '', 'due_at' => 0,
             'white_ms' => $c['w'], 'black_ms' => $c['b']];
+    if ($g['pre_on']) { $set['premove'] = ''; }
+    return $set;
+}
+
+// Цепочка pre-move: ['side' => 'w' | 'b' | '', 'moves' => [UCI…]].
+function cm_chess_pre(array $g): array {
+    $t = preg_split('/\s+/', trim($g['premove']), -1, PREG_SPLIT_NO_EMPTY);
+    if (!$t || ($t[0] !== 'w' && $t[0] !== 'b')) { return ['side' => '', 'moves' => []]; }
+    return ['side' => $t[0], 'moves' => array_slice($t, 1)];
+}
+
+function cm_chess_pre_str(string $side, array $moves): string {
+    return $moves ? $side . ' ' . implode(' ', $moves) : '';
 }
 
 function cm_chess_score(PDO $pdo, array $g): void {
@@ -156,7 +183,20 @@ function cm_chess_play(PDO $pdo, array $g, int $uid, string $uci, int $nowMs): a
     $me = cm_chess_side($g, $uid);
     $p = chess_from_fen($g['fen']);
     if ($me === '' || $p === null || $p['t'] !== $me) { return ['turn', $g, false]; }
-    $uci = strtolower($uci);
+    $q = cm_chess_pre($g);
+    [$err, $g, $end] = cm_chess_step($pdo, $g, $p, $me, strtolower($uci), $nowMs, null,
+        $q['side'] === $me ? '' : null);
+    if ($err !== '' || $end) { return [$err, $g, $end]; }
+    [$g, $end] = cm_chess_pre_fire($pdo, $g, $nowMs, CM_CHESS_PRE_MS);
+    return ['', $g, $end];
+}
+
+/**
+ * Ход стороны $me в позиции $p партии $g: [ошибка, партия, закончилась ли].
+ * $spent — сколько снять с часов ($nowMs - turn_at, если null); $pre —
+ * новая цепочка pre-move (null — не трогать).
+ */
+function cm_chess_step(PDO $pdo, array $g, array $p, string $me, string $uci, int $nowMs, ?int $spent, ?string $pre): array {
     $legal = chess_legal($p);
     if (!isset($legal[$uci])) { return ['illegal', $g, false]; }
     $san = chess_san($p, $uci);
@@ -169,19 +209,102 @@ function cm_chess_play(PDO $pdo, array $g, int $uid, string $uci, int $nowMs): a
     $theirs = $me === 'w' ? 'black_ms' : 'white_ms';
     $set = ['fen' => chess_to_fen($n), 'moves' => implode(' ', $moves), 'san' => implode(' ', $sans),
             'turn_at' => $nowMs, 'draw_by' => ''];
-    if (count($g['moves']) >= 2) { $set[$mine] = max(1, $g[$mine] - max(0, $nowMs - $g['turn_at'])); }
+    if (count($g['moves']) >= 2) { $set[$mine] = max(1, $g[$mine] - ($spent ?? max(0, $nowMs - $g['turn_at']))); }
     $set['due_at'] = $nowMs + (count($moves) < 2 ? CM_CHESS_FIRST * 1000 : $g[$theirs]);
+    if ($g['pre_on'] && $pre !== null) { $set['premove'] = $pre; }
     $end = chess_outcome($n, chess_keys($moves, cm_chess_start($g)));
     if ($end !== '') {
         $set['status'] = 'done';
         $set['result'] = $end === 'mate' ? ($me === 'w' ? '1-0' : '0-1') : '1/2';
         $set['reason'] = $end;
         $set['due_at'] = 0;
+        if ($g['pre_on']) { $set['premove'] = ''; }
     }
     if (!cm_chess_save($pdo, $g, $set)) { return ['turn', cm_chess_get($pdo, $g['id']) ?? $g, false]; }
     $g = cm_chess_get($pdo, $g['id']);
     if ($end !== '') { cm_chess_score($pdo, $g); }
     return ['', $g, $end !== ''];
+}
+
+/**
+ * Цепочка pre-move стороны, чей сейчас ход: первый ход — сразу, с часов
+ * снимается $spent (null — сколько прошло с начала хода). Ход нельзя
+ * сделать — цепочка сбрасывается. [партия, закончилась ли].
+ */
+function cm_chess_pre_fire(PDO $pdo, array $g, int $nowMs, ?int $spent): array {
+    if (!$g['pre_on'] || $g['status'] !== 'on') { return [$g, false]; }
+    $q = cm_chess_pre($g);
+    $p = chess_from_fen($g['fen']);
+    if (!$q['moves'] || $p === null || $q['side'] !== $p['t']) { return [$g, false]; }
+    $rest = cm_chess_pre_str($q['side'], array_slice($q['moves'], 1));
+    $uci = cm_chess_pre_uci($p, $q['moves'][0]);
+    [$err, $n, $end] = cm_chess_step($pdo, $g, $p, $q['side'], $uci, $nowMs, $spent, $rest);
+    if ($err === '') { return [$n, $end]; }
+    if ($err === 'illegal' && cm_chess_save($pdo, $g, ['premove' => ''])) { $g = cm_chess_get($pdo, $g['id']) ?? $g; }
+    return [$g, false];
+}
+
+// Ход цепочки в UCI партии: рокировку в pre-move ставят и ходом короля на
+// g/c, а в 960 она пишется ходом на свою ладью.
+function cm_chess_pre_uci(array $p, string $uci): string {
+    $legal = chess_legal($p);
+    if (isset($legal[$uci])) { return $uci; }
+    $from = chess_sq(substr($uci, 0, 2));
+    $to = chess_sq(substr($uci, 2, 2));
+    if ($from < 0 || $to < 0 || strtolower($p['b'][$from]) !== 'k' || intdiv($from, 8) !== intdiv($to, 8)) { return $uci; }
+    $file = $to % 8;
+    if ($file !== 6 && $file !== 2) { return $uci; }
+    foreach ($legal as $k => $m) {
+        if ($m[0] === $from && chess_is_castle($p, $m[0], $m[1]) && (($m[1] > $from) === ($file === 6))) { return $k; }
+    }
+    return $uci;
+}
+
+/**
+ * Новая цепочка pre-move игрока $uid: ходы UCI через пробел, '' — снять.
+ * Ставят её, пока ходит соперник; если ход уже его (ход соперника пришёл,
+ * а доска ещё не знает) — первый ход делается сразу, с часов как обычно.
+ * Ответ — как у cm_chess_play; 'illegal' — неверная запись, больше
+ * CM_CHESS_PRE_MAX ходов или pre-move не включён (нет колонки).
+ */
+function cm_chess_premove(PDO $pdo, array $g, int $uid, string $list, int $nowMs, ?int $ply = null): array {
+    $done = cm_chess_due($pdo, $g, $nowMs);
+    if ($done !== null) { return ['over', $done, true]; }
+    if ($g['status'] !== 'on') { return ['over', $g, false]; }
+    $me = cm_chess_side($g, $uid);
+    if ($me === '') { return ['turn', $g, false]; }
+    $moves = preg_split('/\s+/', strtolower(trim($list)), -1, PREG_SPLIT_NO_EMPTY);
+    if (!$g['pre_on'] || count($moves) > CM_CHESS_PRE_MAX) { return ['illegal', $g, false]; }
+    foreach ($moves as $m) {
+        if (!preg_match('/^[a-h][1-8][a-h][1-8][qrbn]?\z/', $m)) { return ['illegal', $g, false]; }
+    }
+    for ($try = 0; $try < 3; $try++) {
+        // ply — сколько ходов было в партии, когда игрок собрал цепочку (ход
+        // соперника). Соперник успел походить — цепочка ещё годится; ушла
+        // дальше (её первый ход уже сыгран) — устарела, клиент возьмёт нашу.
+        if ($moves && $ply !== null) {
+            $d = count($g['moves']) - $ply;
+            $mine = cm_chess_turn($g) === $me;
+            if ($d < 0 || $d > 1 || ($d === 0) === $mine) { return ['stale', $g, false]; }
+        }
+        $q = cm_chess_pre($g);
+        $str = cm_chess_pre_str($me, $moves);
+        if (!$moves && $q['side'] !== $me) { return ['', $g, false]; }
+        if ($q['side'] !== $me || $g['premove'] !== $str) {
+            if (!cm_chess_save($pdo, $g, ['premove' => $str])) {
+                $g = cm_chess_get($pdo, $g['id']) ?? $g;
+                if ($g['status'] !== 'on') { return ['over', $g, false]; }
+                continue;
+            }
+            $g = cm_chess_get($pdo, $g['id']);
+        }
+        if ($moves && cm_chess_turn($g) === $me) {
+            [$g, $end] = cm_chess_pre_fire($pdo, $g, $nowMs, null);
+            return ['', $g, $end];
+        }
+        return ['', $g, false];
+    }
+    return ['turn', $g, false];
 }
 
 /**
@@ -227,7 +350,9 @@ function cm_chess_person(PDO $pdo, int $id): array {
 
 // Партия глазами $uid — контракт мини-приложения (js/tg-chess.js). legal —
 // только тому, чей ход; зрителю (me = null) — пусто. Рокировка в 960 —
-// ход короля на свою ладью (e1h1), c960 — true.
+// ход короля на свою ладью (e1h1), c960 — true. pre — своя цепочка
+// pre-move (UCI), соперник её не видит; null — pre-move на сервере не
+// включён.
 function cm_chess_view(PDO $pdo, array $g, int $uid, int $nowMs): array {
     $p = chess_from_fen($g['fen']) ?? chess_from_fen(cm_chess_start($g));
     $turn = $p['t'];
@@ -248,6 +373,7 @@ function cm_chess_view(PDO $pdo, array $g, int $uid, int $nowMs): array {
         'clock' => ['base' => $g['base_ms'], 'w' => $c['w'], 'b' => $c['b'], 'run' => $c['run']],
         'first' => ($on && $plies < 2) ? ['side' => $turn, 'until' => $g['due_at'], 'ms' => CM_CHESS_FIRST * 1000] : null,
         'draw' => $g['draw_by'] !== '' ? $g['draw_by'] : null,
+        'pre' => !$g['pre_on'] ? null : (($me !== '' && cm_chess_pre($g)['side'] === $me) ? cm_chess_pre($g)['moves'] : []),
         'status' => $g['status'], 'result' => $result, 'reason' => $g['reason'] !== '' ? $g['reason'] : null,
         'winner' => $result === '1-0' ? 'w' : ($result === '0-1' ? 'b' : null),
     ];

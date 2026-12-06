@@ -411,6 +411,123 @@ test('960 до миграции: «не настроено», обычные ш�
     assert_eq([CHESS_START, ''], [$g['fen'], $g['start_fen']]);
     chs_moves($pdo, $id, ['e2e4', 'e7e5']);
     assert_eq(false, cm_chess_view($pdo, cm_chess_get($pdo, $id), 7, CHS_T0 + 3000)['c960']);
+    $v = cm_chess_view($pdo, cm_chess_get($pdo, $id), 7, CHS_T0 + 3000);
+    assert_eq(null, $v['pre'], 'без колонки pre-move — null: цепочку держит мини-приложение');
+    assert_eq('illegal', cm_chess_premove($pdo, cm_chess_get($pdo, $id), 20, 'g8f6', CHS_T0 + 3000)[0]);
+});
+
+function chs_pre(PDO $pdo, int $id, int $uid, string $list, int $ms): array {
+    return cm_chess_premove($pdo, cm_chess_get($pdo, $id), $uid, $list, $ms);
+}
+
+test('pre-move: цепочка ждёт хода соперника и срабатывает сразу, за 0,1 с с часов', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    [$err, $g] = chs_pre($pdo, $id, 20, 'b8c6 g8f6', $t + 500);
+    assert_eq(['', 'b b8c6 g8f6', 2], [$err, $g['premove'], count($g['moves'])], 'цепочка лежит, хода нет');
+    assert_eq(['b8c6', 'g8f6'], cm_chess_view($pdo, $g, 20, $t + 600)['pre'], 'своя цепочка видна');
+    assert_eq([], cm_chess_view($pdo, $g, 7, $t + 600)['pre'], 'сопернику — нет');
+    assert_eq([], cm_chess_view($pdo, $g, 99, $t + 600)['pre'], 'зрителю — нет');
+    $black = $g['black_ms'];
+    [$err, $g, $ended] = chs_play($pdo, $id, 7, 'g1f3', $t + 4000);
+    assert_eq(['', false], [$err, $ended]);
+    assert_eq(['g1f3', 'b8c6'], array_slice($g['moves'], 2), 'ход белых и сразу pre-move чёрных');
+    assert_eq(['b g8f6', 'w', $black - CM_CHESS_PRE_MS, $t + 4000], [$g['premove'], cm_chess_turn($g), $g['black_ms'], $g['turn_at']]);
+    [$err, $g] = chs_play($pdo, $id, 7, 'f1c4', $t + 6000);
+    assert_eq(['', ['f1c4', 'g8f6'], ''], [$err, array_slice($g['moves'], 4), $g['premove']], 'второй ход цепочки');
+});
+
+test('pre-move: неразрешённый ход сбрасывает всю цепочку', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'd7d5']);
+    chs_pre($pdo, $id, 20, 'd5d4 g8f6', $t + 100);
+    [$err, $g] = chs_play($pdo, $id, 7, 'd2d4', $t + 2000);
+    assert_eq(['', 3, '', 'b'], [$err, count($g['moves']), $g['premove'], cm_chess_turn($g)], 'd5d4 упёрся — ход за чёрными, цепочки нет');
+    assert_eq([], cm_chess_view($pdo, $g, 20, $t + 2100)['pre']);
+});
+
+test('pre-move: взятие, превращение, мат цепочкой заканчивает партию', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['f2f3', 'e7e5']);
+    chs_pre($pdo, $id, 20, 'd8h4', $t + 100);
+    [$err, $g, $ended] = chs_play($pdo, $id, 7, 'g2g4', $t + 3000);
+    assert_eq(['', true, '0-1', 'mate', ''], [$err, $ended, $g['result'], $g['reason'], $g['premove']], 'мат дурака цепочкой');
+    assert_eq('Qh4#', $g['san'][3]);
+});
+
+test('pre-move: ставят в свой ход (ход соперника уже пришёл) — ход сразу, часы как обычно', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5', 'g1f3']);
+    $g = cm_chess_get($pdo, $id);
+    $black = $g['black_ms'];
+    [$err, $g] = chs_pre($pdo, $id, 20, 'b8c6 g8f6', $t + 2500);
+    assert_eq(['', 'b8c6', 'b g8f6', $black - 2500], [$err, $g['moves'][3], $g['premove'], $g['black_ms']]);
+});
+
+test('pre-move: ply — цепочка от устаревшей позиции не ложится', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5', 'g1f3']);
+    $pre = function (int $uid, string $list, ?int $ply) use ($pdo, $id, $t) {
+        return cm_chess_premove($pdo, cm_chess_get($pdo, $id), $uid, $list, $t + 500, $ply);
+    };
+    assert_eq('stale', $pre(20, 'b8c6', 1)[0], 'партия ушла на два хода');
+    assert_eq('stale', $pre(20, 'b8c6', 4)[0], 'из будущего');
+    assert_eq('stale', $pre(20, 'b8c6', 3)[0], 'собрана в свой же ход');
+    assert_eq(['', 'w f1c4'], [$pre(7, 'f1c4', 3)[0], cm_chess_get($pdo, $id)['premove']], 'белые ждут — ложится');
+    assert_eq('', $pre(7, '', 1)[0], 'снять можно всегда');
+    [$err, $g] = $pre(20, 'b8c6', 2);
+    assert_eq(['', 'b8c6'], [$err, $g['moves'][3]], 'соперник успел походить — ход сразу');
+});
+
+test('pre-move: запись, предел, снять, конец партии и рокировка королём на g', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    assert_eq('illegal', chs_pre($pdo, $id, 20, 'b8c6 xx', $t)[0]);
+    assert_eq('illegal', chs_pre($pdo, $id, 20, trim(str_repeat('a7a6 ', CM_CHESS_PRE_MAX + 1)), $t)[0]);
+    assert_eq('turn', chs_pre($pdo, $id, 99, 'b8c6', $t)[0], 'зритель');
+    assert_eq('b b8c6', chs_pre($pdo, $id, 20, 'B8C6', $t)[1]['premove']);
+    assert_eq('', chs_pre($pdo, $id, 20, '', $t)[1]['premove'], 'снять');
+    assert_eq('', chs_pre($pdo, $id, 7, '', $t)[0], 'снять пустую в свой ход — ничего');
+    $t = chs_moves($pdo, $id, ['g1f3', 'b8c6', 'f1c4', 'g8f6'], $t);
+    chs_pre($pdo, $id, 7, '', $t);
+    [$err, $g] = chs_play($pdo, $id, 7, 'd2d3', $t + 1000);
+    chs_pre($pdo, $id, 7, 'e1g1', $t + 1100);
+    [$err, $g] = chs_play($pdo, $id, 20, 'd7d6', $t + 2000);
+    assert_eq(['e1g1', 'O-O'], [$g['moves'][8], $g['san'][8]], 'рокировка цепочкой');
+    chs_pre($pdo, $id, 20, 'c8g4 d8d7', $t + 2100);
+    [$err, $g, $ended] = chs_act($pdo, $id, 20, 'resign', $t + 2200);
+    assert_eq(['', true, ''], [$err, $ended, $g['premove']], 'конец партии убирает цепочку');
+});
+
+test('pre-move 960: рокировка королём на g переводится в ход на ладью', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start960($pdo, $log, 'шахматы 960 белыми @petya', [518]);
+    $g = cm_chess_get($pdo, $id);
+    assert_eq(CHESS_START, preg_replace('/ (KQkq|HAha) /', ' KQkq ', $g['fen']), 'расстановка 518 — обычная');
+    $t = chs_moves($pdo, $id, ['g1f3', 'g8f6', 'e2e3', 'e7e6', 'f1e2', 'f8e7']);
+    chs_pre($pdo, $id, 20, 'e8g8', $t + 100);
+    [$err, $g] = chs_play($pdo, $id, 7, 'a2a3', $t + 1000);
+    assert_eq(['e8h8', 'O-O'], [$g['moves'][7], $g['san'][7]]);
 });
 
 run_tests();

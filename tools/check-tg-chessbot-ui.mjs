@@ -2,7 +2,8 @@
 // (/tg-app?tgWebAppStartParam=chessbot): the setup screen (Elo slider, colour,
 // memory, credit link), the real engine under the site's CSP playing as white
 // and as black, scripted games through a fake UCI engine (win by mate with the
-// top request, loss, resign, draw, promotion by touch), engine failures, the
+// top request, loss, resign, draw, promotion by touch, a pre-move chain played
+// by the app after each engine reply, arrows), engine failures, the
 // Back button from the games menu, the multiplayer board (ch<id>) staying as
 // it was, the chess card of the games menu, and layout at 360-600 px.
 //
@@ -13,7 +14,7 @@
 // server state is touched. The fake engine replaces js/stockfish-*.js through
 // page.route and answers UCI with a scripted line.
 //
-//   node tools/check-tg-chessbot-ui.mjs [static,setup,engine,win,loss,draw,touch,errors,back,multi,menu,widths,shots,timeout] [http://127.0.0.1:9481] [out-dir]
+//   node tools/check-tg-chessbot-ui.mjs [static,setup,engine,win,loss,draw,touch,premove,errors,back,multi,menu,widths,shots,timeout] [http://127.0.0.1:9481] [out-dir]
 //
 // Needs a PHP server over public_html and Playwright next to this script
 // (tools/node_modules, Chrome through channel: 'chrome'). «timeout» waits the
@@ -23,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const want = new Set((process.argv[2] || 'static,setup,engine,win,loss,draw,touch,errors,back,multi,menu,widths,shots').split(','));
+const want = new Set((process.argv[2] || 'static,setup,engine,win,loss,draw,touch,premove,errors,back,multi,menu,widths,shots').split(','));
 const ORIGIN = process.argv[3] || 'http://127.0.0.1:9481';
 const OUT = path.resolve(process.argv[4] || path.join(HERE, 'scratch_tg_chessbot_shots'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -267,7 +268,7 @@ if (want.has('static')) {
     check(`static ${f}: no NUL bytes or raw no-break spaces`, !s.includes(String.fromCharCode(0)) && !s.includes(String.fromCharCode(160)));
   }
   const html = await (await fetch(`${ORIGIN}/tg-app.php?tgWebAppStartParam=chessbot`)).text();
-  check('static: chessbot page has data-mode="bot", css v5, js v7', html.includes('data-mode="bot"') && html.includes('css/tg-chess.css?v=5') && html.includes('js/tg-chess.js?v=7'));
+  check('static: chessbot page has data-mode="bot", css v6, js v8', html.includes('data-mode="bot"') && html.includes('css/tg-chess.css?v=6') && html.includes('js/tg-chess.js?v=8'));
   const mp = await (await fetch(`${ORIGIN}/tg-app.php?tgWebAppStartParam=ch5`)).text();
   check('static: multiplayer page has no data-mode', mp.includes('id="tc"') && !mp.includes('data-mode'));
 }
@@ -597,6 +598,49 @@ if (want.has('timeout')) {
   const t0 = Date.now();
   await s.p.locator('.tc-err').waitFor({ state: 'visible', timeout: 40000 });
   check('timeout: error screen after ~25 s without readyok', Date.now() - t0 > 20000, Date.now() - t0);
+  await s.ctx.close();
+}
+
+if (want.has('premove')) {
+  const s = await open({ viewport: { width: 1280, height: 860 } }, { fake: fakeEngine(['e7e5', 'd7d5', 'd5e4', 'g8f6'], { think: 1600 }) });
+  const { p, errs } = s;
+  const rdrag = async (f, t) => {
+    const a = await sqXY(p, f), z = await sqXY(p, t);
+    await p.mouse.move(a[0], a[1]);
+    await p.mouse.down({ button: 'right' });
+    await p.mouse.move(z[0], z[1], { steps: 6 });
+    await p.mouse.up({ button: 'right' });
+  };
+  await startGame(p, { color: 'w' });
+  await until(async () => (await txt(p, '.tc-status-t')).match(/^(Ваш ход|Сделайте)/), 15000);
+  await play(p, 'e2e4');
+  await p.waitForTimeout(150);
+  await rdrag('a7', 'a5');
+  check('premove: right drag draws an arrow while the engine thinks', (await count(p, '.tc-arrows path')) === 1);
+  await play(p, 'g1f3');
+  check('premove: a left click on the board erases the arrow', (await count(p, '.tc-arrows path')) === 0);
+  await play(p, 'f3e5');
+  const red = await count(p, '.tc-sq.is-pre');
+  check('premove: chain g1f3 f3e5 while the engine thinks — red g1, f3, e5', red === 3, red);
+  check('premove: queue note', (await txt(p, '.tc-note')).startsWith('Предходов в очереди: 2'), await txt(p, '.tc-note'));
+  await waitPlies(s, 3);
+  check('premove: after e7e5 the app plays g1f3 itself', last(s).moves[2] === 'g1f3', last(s).moves);
+  await waitPlies(s, 5);
+  check('premove: after d7d5 — f3e5', last(s).moves[4] === 'f3e5' && (await count(p, '.tc-sq.is-pre')) === 0, last(s).moves);
+  await play(p, 'e4d5');
+  check('premove: e4d5 queued', (await count(p, '.tc-sq.is-pre')) === 2);
+  await waitPlies(s, 6);
+  await until(async () => (await txt(p, '.tc-status-t')) === 'Ваш ход', 4000);
+  check('premove: d5e4 took the pawn — e4d5 dropped, my turn', last(s).moves.length === 6 && (await count(p, '.tc-sq.is-pre')) === 0 && (await txt(p, '.tc-status-t')) === 'Ваш ход', [last(s).moves, await txt(p, '.tc-status-t')]);
+  await play(p, 'b1c3');
+  await p.waitForTimeout(300);
+  await rdrag('h7', 'h5');
+  check('premove: arrow drawn while the engine thinks', (await count(p, '.tc-arrows path')) === 1);
+  await waitPlies(s, 8);
+  await until(async () => (await count(p, '.tc-arrows path')) === 0, 3000);
+  check('premove: the engine move erased the arrow', (await count(p, '.tc-arrows path')) === 0);
+  check('premove: pencil button in bot mode', (await count(p, '.tc-pen')) === 1);
+  await clean(p, errs, 'premove');
   await s.ctx.close();
 }
 

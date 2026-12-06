@@ -14,6 +14,7 @@
 // открывается своим ключом с from=games в адресе, и тогда кнопка «Назад»
 // Telegram в игре ведёт обратно в меню. mf<id> — комната «Мафии»
 // чат-менеджера (js/tg-mafia.js, api/cm_mafia.php, api/lib/cm/mafia.php).
+// dr<id> — партия в шашки (js/tg-checkers.js, api/cm_checkers.php).
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
@@ -25,7 +26,8 @@ $tgSnake = $tgGame === 'snake';
 $tgBlocks = $tgGame === 'blocks';
 $tgMenu = $tgGame === 'menu';
 $tgMafia = preg_match('/^mf[1-9][0-9]{0,9}\z/', $tgStart) === 1;
-$tgGo = $tgChess || $tgMafia || $tgGame !== '' ? '' : tg_page_path($tgStart);
+$tgCheckers = preg_match('/^dr[1-9][0-9]{0,9}\z/', $tgStart) === 1;
+$tgGo = $tgChess || $tgMafia || $tgCheckers || $tgGame !== '' ? '' : tg_page_path($tgStart);
 $tgMap = [];
 foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 ?>
@@ -41,8 +43,14 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title><?= $tgBot ? 'Шахматы со Stockfish' : 'Шахматы' ?> — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-chess.css?v=5" />
-<script src="js/tg-chess.js?v=7" defer></script>
+<link rel="stylesheet" href="css/tg-chess.css?v=6" />
+<script src="js/tg-chess.js?v=8" defer></script>
+<?php elseif ($tgCheckers): ?>
+<title>Шашки — MAKNEMY</title>
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<base href="/" />
+<link rel="stylesheet" href="css/tg-checkers.css?v=1" />
+<script src="js/tg-checkers.js?v=1" defer></script>
 <?php elseif ($tgSnake): ?>
 <title>Змейка — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
@@ -65,15 +73,15 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title>Игры — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-games.css?v=3" />
-<script src="js/tg-games.js?v=3" defer></script>
+<link rel="stylesheet" href="css/tg-games.css?v=4" />
+<script src="js/tg-games.js?v=4" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
 <title><?= $tgGo !== '' ? 'MAKNEMY' : 'Розыгрыш — MAKNEMY' ?></title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <link rel="stylesheet" href="css/tg-app.css?v=4" />
-<script src="js/tg-open.js?v=4" defer></script>
+<script src="js/tg-open.js?v=5" defer></script>
 <?php if ($tgGo === ''): ?>
 <script src="js/tg-app.js?v=5" defer></script>
 <?php endif; ?>
@@ -84,6 +92,9 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <?php if ($tgChess): ?>
 <main class="tc" id="tc"<?= $tgBot ? ' data-mode="bot"' : '' ?> aria-busy="true"></main>
 <noscript><p class="tc-noscript">Включите JavaScript, чтобы играть в шахматы.</p></noscript>
+<?php elseif ($tgCheckers): ?>
+<main class="td" id="td" aria-busy="true"></main>
+<noscript><p class="td-noscript">Включите JavaScript, чтобы играть в шашки.</p></noscript>
 <?php elseif ($tgSnake): ?>
 <main class="ts" id="ts" data-level="<?= htmlspecialchars($tgLevel, ENT_QUOTES, 'UTF-8') ?>" aria-busy="true"></main>
 <noscript><p class="ts-noscript">Включите JavaScript, чтобы играть в змейку.</p></noscript>

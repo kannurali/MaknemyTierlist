@@ -61,7 +61,8 @@
     eye: [["p", "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"], ["c", 12, 12, 3]],
     sound: [["p", "M4 9.5h3.5L12 6v12l-4.5-3.5H4z"], ["p", "M15.5 9.2a4.5 4.5 0 0 1 0 5.6"], ["p", "M18.2 6.6a8 8 0 0 1 0 10.8"]],
     mute: [["p", "M4 9.5h3.5L12 6v12l-4.5-3.5H4z"], ["p", "M16 9.5l5 5"], ["p", "M21 9.5l-5 5"]],
-    wifi: [["p", "M3 9.5a13 13 0 0 1 18 0"], ["p", "M6.5 13a8 8 0 0 1 11 0"], ["p", "M10 16.5a3 3 0 0 1 4 0"], ["p", "M4 4l16 16"]]
+    wifi: [["p", "M3 9.5a13 13 0 0 1 18 0"], ["p", "M6.5 13a8 8 0 0 1 11 0"], ["p", "M10 16.5a3 3 0 0 1 4 0"], ["p", "M4 4l16 16"]],
+    pen: [["p", "M4.5 19.5l1-4.2L15.6 5.2a2.1 2.1 0 0 1 3 3L8.5 18.4z"], ["p", "M13.6 7.2l3 3"]]
   };
 
   var T = {
@@ -116,7 +117,14 @@
     c960: "960",
     c960Name: "Шахматы Фишера: расстановка 960",
     sndOn: "Выключить звук",
-    sndOff: "Включить звук"
+    sndOff: "Включить звук",
+    penOn: "Выключить карандаш",
+    penOff: "Карандаш: стрелки и метки на доске",
+    penHint: "Карандаш: проведите — стрелка, нажмите — метка",
+    penBye: "Карандаш выключен — снова можно ходить",
+    preSq: ", предварительный ход",
+    preNote: "Предходов в очереди: ",
+    preHint: " · нажмите на пустую клетку, чтобы снять"
   };
 
   var B = {
@@ -183,6 +191,10 @@
   var sounded = -1;
   var live = false;
   var lowSaid = false;
+  var PRE_MAX = 10;
+  var pre = { q: [], base: 0, busy: false, dirty: false };
+  var draw = { a: {}, m: {} };
+  var pen = false;
   var bot = { elo: ELO.def, max: false, color: "w", me: "w", game: null, eng: null, rev: 0, gen: 0, fails: 0, run: null, runGen: 0, top: null };
   try { snd.off = window.localStorage.getItem("tc-snd") === "0"; } catch (e) {}
 
@@ -405,6 +417,25 @@
     ui.snd.appendChild(icon(snd.off ? "mute" : "sound"));
     ui.snd.setAttribute("aria-label", snd.off ? T.sndOff : T.sndOn);
     ui.snd.classList.toggle("is-off", snd.off);
+  }
+
+  function paintPen() {
+    if (!ui || !ui.pen) { return; }
+    ui.pen.classList.toggle("is-on", pen);
+    ui.pen.setAttribute("aria-pressed", pen ? "true" : "false");
+    ui.pen.setAttribute("aria-label", pen ? T.penOn : T.penOff);
+  }
+
+  function togglePen() {
+    pen = !pen;
+    if (pen) {
+      if (promo) { closePromo(false); }
+      if (down) { cancelDrag(); }
+      if (sel >= 0) { deselect(); }
+    }
+    paintPen();
+    toast(pen ? T.penHint : T.penBye);
+    haptic("select");
   }
 
   function toggleSnd() {
@@ -811,8 +842,14 @@
     ui.board.setAttribute("aria-label", T.board);
     ui.layer = el("div", "tc-pieces is-still");
     ui.layer.setAttribute("aria-hidden", "true");
+    ui.marks = svg("0 0 800 800");
+    ui.marks.setAttribute("class", "tc-marks");
+    ui.arrows = svg("0 0 800 800");
+    ui.arrows.setAttribute("class", "tc-arrows");
     ui.bw.appendChild(ui.board);
+    ui.bw.appendChild(ui.marks);
     ui.bw.appendChild(ui.layer);
+    ui.bw.appendChild(ui.arrows);
     col.appendChild(ui.top.root);
     col.appendChild(ui.bw);
     col.appendChild(ui.bottom.root);
@@ -844,6 +881,11 @@
     ui.variant.title = T.c960Name;
     ui.variant.hidden = true;
     info.appendChild(ui.variant);
+    ui.pen = btn("tc-snd tc-pen");
+    ui.pen.appendChild(icon("pen"));
+    ui.pen.addEventListener("click", togglePen);
+    info.appendChild(ui.pen);
+    paintPen();
     ui.snd = btn("tc-snd");
     ui.snd.addEventListener("click", toggleSnd);
     info.appendChild(ui.snd);
@@ -973,22 +1015,25 @@
 
   function paint() {
     if (!ui || !view) { return; }
+    var bd = shown();
+    var pq = preSquares();
     var lp = view.lastPair || [-1, -1];
     var lf = lp[0], lt = lp[1];
     var chk = typeof view.check === "string" ? idx(view.check) : -1;
     var over = down && down.over != null ? down.over : -1;
     for (var i = 0; i < 64; i++) {
       var b = ui.sq[i];
-      var code = view.board[i];
+      var code = bd[i];
       var cls = b._base;
       var lab = sqName(i);
       if (code) { lab += ", " + pieceLabel(code); }
       if (i === lf || i === lt) { cls += " is-last"; }
+      if (pq[i]) { cls += " is-pre"; lab += T.preSq; }
       if (i === sel) { cls += " is-sel"; lab += T.picked; }
       if (i === chk) { cls += " is-check"; }
       if (targets && targets[i]) {
-        var cas = sel >= 0 && targets[i].length === 1 && uciSide(view.board, targets[i][0]) !== "";
-        cls += code || isPassant(i) ? " is-take" : " is-to";
+        var cas = sel >= 0 && targets[i].length === 1 && uciSide(bd, targets[i][0]) !== "";
+        cls += code || isPassant(i, bd) ? " is-take" : " is-to";
         lab += cas ? T.castle : code ? T.take : T.to;
       }
       if (i === over) { cls += " is-over"; }
@@ -997,10 +1042,323 @@
     }
   }
 
-  function isPassant(i) {
+  function isPassant(i, bd) {
     if (sel < 0 || !view) { return false; }
-    var pc = view.board[sel];
-    return !!(pc && pc.toLowerCase() === "p" && (i % 8) !== (sel % 8) && !view.board[i]);
+    var pc = bd[sel];
+    return !!(pc && pc.toLowerCase() === "p" && (i % 8) !== (sel % 8) && !bd[i]);
+  }
+
+  function myColor() {
+    return st && (st.me === "w" || st.me === "b") ? st.me : null;
+  }
+
+  function plies() {
+    var n = st && Array.isArray(st.moves) ? st.moves.length : sanCount(st);
+    return n + (view && view.frozen ? 1 : 0);
+  }
+
+  function preMove(board, uci) {
+    var f = idx(uci.slice(0, 2)), t = idx(uci.slice(2, 4));
+    var pc = board[f];
+    if (!pc || f === t) { return board; }
+    var b = board.slice();
+    var df = (t % 8) - (f % 8);
+    var row = Math.floor(f / 8) * 8;
+    if (pc.toLowerCase() === "k" && row === Math.floor(t / 8) * 8 && Math.abs(df) > 1) {
+      var rk = pc === "K" ? "R" : "r";
+      var step = df > 0 ? 1 : -1;
+      var rf = -1;
+      for (var c = df > 0 ? 7 : 0; c !== f % 8; c -= step) {
+        if (b[row + c] === rk) { rf = row + c; break; }
+      }
+      b[f] = "";
+      if (rf >= 0) {
+        b[rf] = "";
+        b[t - step] = rk;
+      }
+      b[t] = pc;
+      return b;
+    }
+    if (uci.length > 4 && pc.toLowerCase() === "p") {
+      pc = sideOf(pc) === "w" ? uci.charAt(4).toUpperCase() : uci.charAt(4);
+    }
+    b[f] = "";
+    b[t] = pc;
+    return b;
+  }
+
+  function shown() {
+    var b = view ? view.board : [];
+    for (var k = 0; k < pre.q.length; k++) { b = preMove(b, pre.q[k]); }
+    return b;
+  }
+
+  function preSquares() {
+    var m = {};
+    pre.q.forEach(function (u) {
+      m[idx(u.slice(0, 2))] = true;
+      m[idx(u.slice(2, 4))] = true;
+    });
+    return m;
+  }
+
+  function canPre() {
+    var me = myColor();
+    return !!(view && me && st.status === "on" && view.turn !== me && !promo && pre.q.length < PRE_MAX);
+  }
+
+  function preTargets(i) {
+    var b = shown();
+    var pc = b[i];
+    var me = myColor();
+    if (!pc || !me || sideOf(pc) !== me) { return null; }
+    var kind = pc.toLowerCase();
+    var r = Math.floor(i / 8), f = i % 8;
+    var out = {};
+    function own(rr, ff) {
+      var c = b[rr * 8 + ff];
+      return !!c && sideOf(c) === me;
+    }
+    function add(rr, ff) {
+      if (rr < 0 || rr > 7 || ff < 0 || ff > 7 || own(rr, ff)) { return false; }
+      var t = rr * 8 + ff;
+      var u = sqName(i) + sqName(t);
+      out[t] = kind === "p" && rr === (me === "w" ? 0 : 7) ? PROMO.map(function (p) { return u + p; }) : [u];
+      return true;
+    }
+    function ray(dr, dc) {
+      for (var k = 1; k < 8 && add(r + dr * k, f + dc * k); k++) {}
+    }
+    if (kind === "p") {
+      var dir = me === "w" ? -1 : 1;
+      var one = add(r + dir, f);
+      add(r + dir, f - 1);
+      add(r + dir, f + 1);
+      if (one && r === (me === "w" ? 6 : 1)) { add(r + 2 * dir, f); }
+    } else if (kind === "n") {
+      [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]].forEach(function (d) { add(r + d[0], f + d[1]); });
+    } else if (kind === "k") {
+      for (var dr = -1; dr <= 1; dr++) {
+        for (var dc = -1; dc <= 1; dc++) { if (dr || dc) { add(r + dr, f + dc); } }
+      }
+      if (r === (me === "w" ? 7 : 0)) {
+        var rk = me === "w" ? "R" : "r";
+        var left = false, right = false;
+        for (var c = 0; c < 8; c++) {
+          if (b[r * 8 + c] === rk) {
+            if (c < f) { left = true; } else if (c > f) { right = true; }
+          }
+        }
+        if (right && f < 5) { add(r, 6); }
+        if (left && f > 3) { add(r, 2); }
+      }
+    } else {
+      if (kind !== "b") { ray(1, 0); ray(-1, 0); ray(0, 1); ray(0, -1); }
+      if (kind !== "r") { ray(1, 1); ray(1, -1); ray(-1, 1); ray(-1, -1); }
+    }
+    return out;
+  }
+
+  function targetsFor(i) {
+    if (!view || !st || st.status !== "on") { return null; }
+    if (view.legal) { return view.legal[i] || null; }
+    var me = myColor();
+    return me && view.turn !== me ? preTargets(i) : null;
+  }
+
+  function pickUci(list, uci) {
+    if (!list || !list.length) { return null; }
+    if (uci.length > 4) {
+      for (var k = 0; k < list.length; k++) {
+        if (list[k].charAt(4) === uci.charAt(4)) { return list[k]; }
+      }
+      return null;
+    }
+    return list.length === 1 ? list[0] : null;
+  }
+
+  function preShow() {
+    placePieces(shown(), true);
+    paint();
+    if (st && view) { renderStatus(); }
+  }
+
+  function preAdd(uci) {
+    sel = -1;
+    targets = null;
+    if (canMove()) {
+      var l = view.legal[idx(uci.slice(0, 2))];
+      var u = pickUci(l && l[idx(uci.slice(2, 4))], uci);
+      if (u) { commit(u); return; }
+      preShow();
+      return;
+    }
+    if (!canPre()) { preShow(); return; }
+    if (!pre.q.length) { pre.base = plies(); }
+    pre.q.push(uci);
+    preShow();
+    haptic("impact", "light");
+    preSync();
+  }
+
+  function preClear() {
+    if (!pre.q.length) { return; }
+    pre.q = [];
+    preShow();
+    haptic("select");
+    if (preServer()) { preSync(); }
+  }
+
+  function preServer() {
+    return !BOT && !!st && Array.isArray(st.pre);
+  }
+
+  function preSync() {
+    if (!preServer() || stopped) { return; }
+    if (pending || pre.busy) {
+      pre.dirty = true;
+      return;
+    }
+    pre.busy = true;
+    pre.dirty = false;
+    moveSeq = ++seq;
+    clearTimeout(pollTimer);
+    pollTimer = 0;
+    post({ premove: pre.q.join(" "), ply: pre.base }).then(function (res) {
+      pre.busy = false;
+      var h = classify(res);
+      if (h.fatal) { screen(h.fatal); return; }
+      if (h.ok) {
+        fails = 0;
+        net(false);
+      }
+      if (h.state) {
+        if (!h.ok && h.code !== "stale") {
+          pre.q = [];
+          pre.dirty = false;
+        }
+        adopt(h.state, true);
+      } else if (h.rate) {
+        pre.q = st && Array.isArray(st.pre) ? st.pre.slice() : [];
+        pre.dirty = false;
+        preShow();
+        toast(T.rate);
+      } else {
+        pre.dirty = true;
+      }
+      if (pre.dirty && !h.error) { preSync(); }
+      else if (st && st.status === "on") { schedule(h.error ? 1000 : POLL); }
+    }, function () {
+      pre.busy = false;
+      pre.dirty = true;
+      schedule(1000);
+    });
+  }
+
+  function preTake(s) {
+    if (s.status !== "on" || !(s.me === "w" || s.me === "b")) {
+      pre.q = [];
+      pre.dirty = false;
+      return;
+    }
+    if (BOT || !Array.isArray(s.pre)) { return; }
+    var n = Array.isArray(s.moves) ? s.moves.length : 0;
+    if (pre.dirty || pre.busy) {
+      var k = Math.floor((n - pre.base) / 2);
+      if (k > 0) {
+        pre.q = pre.q.slice(k);
+        pre.base += 2 * k;
+      }
+      return;
+    }
+    pre.q = s.pre.filter(function (u) { return typeof u === "string" && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u); }).slice(0, PRE_MAX);
+    pre.base = n;
+  }
+
+  function preFire() {
+    var u = pre.q.shift();
+    var l = view.legal[idx(u.slice(0, 2))];
+    var pick = pickUci(l && l[idx(u.slice(2, 4))], u);
+    if (!pick) {
+      pre.q = [];
+      preShow();
+      return;
+    }
+    commit(pick);
+  }
+
+  function drawEmpty() {
+    return !Object.keys(draw.a).length && !Object.keys(draw.m).length;
+  }
+
+  function drawClear() {
+    if (drawEmpty()) { return; }
+    draw = { a: {}, m: {} };
+    paintDraw();
+  }
+
+  function drawToggle(kind, key, color) {
+    var m = draw[kind];
+    if (m[key] === color) { delete m[key]; } else { m[key] = color; }
+  }
+
+  function arrowColor(e) {
+    return e.shiftKey ? "g" : e.altKey ? "b" : e.ctrlKey || e.metaKey ? "r" : "o";
+  }
+
+  function markColor(e) {
+    return e.shiftKey ? "g" : e.altKey ? "b" : e.ctrlKey || e.metaKey ? "o" : "r";
+  }
+
+  function unit(x, y) {
+    var l = Math.sqrt(x * x + y * y) || 1;
+    return [x / l, y / l];
+  }
+
+  function arrowNode(f, t, color) {
+    var a = disp(f), b = disp(t);
+    var ax = a.col * 100 + 50, ay = a.row * 100 + 50;
+    var bx = b.col * 100 + 50, by = b.row * 100 + 50;
+    var dx = Math.abs(b.col - a.col), dy = Math.abs(b.row - a.row);
+    var knight = (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
+    var cx = dx > dy ? bx : ax, cy = dx > dy ? ay : by;
+    var u1 = knight ? unit(cx - ax, cy - ay) : unit(bx - ax, by - ay);
+    var u2 = knight ? unit(bx - cx, by - cy) : u1;
+    var n1 = [-u1[1], u1[0]], n2 = [-u2[1], u2[0]];
+    var w = 11, h = 27, len = 40, over = 14;
+    var tx = bx + u2[0] * over, ty = by + u2[1] * over;
+    var sx = tx - u2[0] * len, sy = ty - u2[1] * len;
+    var pts = [[ax + n1[0] * w, ay + n1[1] * w]];
+    if (knight) { pts.push([cx + (n1[0] + n2[0]) * w, cy + (n1[1] + n2[1]) * w]); }
+    pts.push([sx + n2[0] * w, sy + n2[1] * w], [sx + n2[0] * h, sy + n2[1] * h], [tx, ty],
+      [sx - n2[0] * h, sy - n2[1] * h], [sx - n2[0] * w, sy - n2[1] * w]);
+    if (knight) { pts.push([cx - (n1[0] + n2[0]) * w, cy - (n1[1] + n2[1]) * w]); }
+    pts.push([ax - n1[0] * w, ay - n1[1] * w]);
+    var d = "M" + pts.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z";
+    return pathNode(d, { "class": "is-" + color });
+  }
+
+  function paintDraw() {
+    if (!ui || !ui.arrows) { return; }
+    clear(ui.marks);
+    clear(ui.arrows);
+    Object.keys(draw.m).forEach(function (k) {
+      var d = disp(+k);
+      var r = document.createElementNS(SVGNS, "rect");
+      r.setAttribute("x", d.col * 100);
+      r.setAttribute("y", d.row * 100);
+      r.setAttribute("width", 100);
+      r.setAttribute("height", 100);
+      r.setAttribute("class", "is-" + draw.m[k]);
+      ui.marks.appendChild(r);
+    });
+    Object.keys(draw.a).forEach(function (k) {
+      var p = k.split("-");
+      ui.arrows.appendChild(arrowNode(+p[0], +p[1], draw.a[k]));
+    });
+    if (down && down.mode === "ar" && down.to !== down.i) {
+      ui.arrows.appendChild(arrowNode(down.i, down.to, down.c));
+    }
   }
 
   function fromState(s) {
@@ -1049,12 +1407,15 @@
     }
     if (prev && s.status === "on" && s.me && s.draw && s.draw !== prev.draw && s.draw !== s.me) { sound("offer"); }
     view = fromState(s);
+    preTake(s);
+    if (prev && sanCount(prev) !== n) { drawClear(); }
     if (sel >= 0) {
-      if (view.legal && view.legal[sel] && view.board[sel]) { targets = view.legal[sel]; }
+      var tt = targetsFor(sel);
+      if (tt) { targets = tt; }
       else { cancelDrag(); sel = -1; targets = null; }
     }
-    if (promo && (!view.legal || !view.legal[promo.from])) { closePromo(true); }
-    placePieces(view.board, !!prev);
+    if (promo && (promo.pre ? s.status !== "on" : !view.legal || !view.legal[promo.from])) { closePromo(true); }
+    placePieces(shown(), !!prev);
     paint();
     renderBars();
     renderStatus();
@@ -1065,6 +1426,7 @@
     if (s.status === "done") { finish(); }
     else if (!tickTimer && !BOT) { tickTimer = setInterval(tick, 100); }
     live = true;
+    if (pre.q.length && !pending && view.legal && (BOT || !Array.isArray(s.pre))) { preFire(); }
   }
 
   function revert() {
@@ -1073,6 +1435,8 @@
     sounded = sanCount(st);
     sel = -1;
     targets = null;
+    pre.q = [];
+    pre.dirty = false;
     placePieces(view.board, true);
     paint();
     renderBars();
@@ -1255,6 +1619,7 @@
         text = turn === "w" ? T.wTurn : T.bTurn;
       }
       if (!me) { note = T.watch; }
+      else if (pre.q.length && !note) { note = T.preNote + pre.q.length + T.preHint; }
     }
     if (ui.status.textContent !== text) { ui.status.textContent = text; }
     ui.note.textContent = note;
@@ -1594,12 +1959,15 @@
   }
 
   function movable(i) {
-    return canMove() && !!view.legal[i];
+    if (canMove()) { return !!view.legal[i]; }
+    if (!canPre()) { return false; }
+    var c = shown()[i];
+    return !!c && sideOf(c) === myColor();
   }
 
   function select(i) {
     sel = i;
-    targets = view.legal[i] || null;
+    targets = targetsFor(i);
     paint();
     haptic("select");
   }
@@ -1627,7 +1995,7 @@
     b.addEventListener("pointercancel", function () { cancelDrag(); });
     b.addEventListener("lostpointercapture", function () {
       if (!down) { return; }
-      if (down.moved) { cancelDrag(); } else { down = null; }
+      if (down.moved || down.mode === "ar") { cancelDrag(); } else { down = null; }
     });
     b.addEventListener("click", onClick);
     b.addEventListener("keydown", onKey);
@@ -1642,16 +2010,41 @@
     });
   }
 
+  function arrowStart(e, i) {
+    down = { i: i, mode: "ar", id: e.pointerId, to: i, c: arrowColor(e) };
+    call(function () { ui.board.setPointerCapture(e.pointerId); });
+  }
+
+  function rightDown(e) {
+    e.preventDefault();
+    var a = document.activeElement;
+    if (a && a._i != null && a.blur) { a.blur(); }
+    if (down && down.mode === "ar") { return; }
+    if (down) { cancelDrag(); }
+    if (promo) { return; }
+    if (sel >= 0) { deselect(); }
+    if (pre.q.length) { preClear(); return; }
+    var i = sqAt(e.clientX, e.clientY);
+    if (i >= 0) { arrowStart(e, i); }
+  }
+
   function onDown(e) {
-    if (e.pointerType === "mouse" && e.button !== 0) { return; }
     if (!view) { return; }
+    if (e.pointerType === "mouse" && e.button === 2) { rightDown(e); return; }
+    if (e.pointerType === "mouse" && e.button !== 0) { return; }
     if (down) {
-      if (down.moved) { return; }
+      if (down.moved || down.mode === "ar") { return; }
       down = null;
     }
     var i = sqAt(e.clientX, e.clientY);
     if (i < 0) { return; }
-    if (sel >= 0 && targets && targets[i] && canMove()) {
+    if (pen) {
+      if (!promo) { arrowStart(e, i); }
+      if (e.pointerType !== "mouse") { e.preventDefault(); }
+      return;
+    }
+    drawClear();
+    if (sel >= 0 && targets && targets[i] && (canMove() || canPre())) {
       down = { i: i, mode: "to", id: e.pointerId, x: e.clientX, y: e.clientY };
       call(function () { ui.board.setPointerCapture(e.pointerId); });
       return;
@@ -1665,9 +2058,20 @@
       return;
     }
     if (sel >= 0) { deselect(); }
+    preClear();
   }
 
   function onMove(e) {
+    if (down && down.mode === "ar" && e.pointerId === down.id) {
+      var o = sqAt(e.clientX, e.clientY);
+      var c = arrowColor(e);
+      if ((o >= 0 && o !== down.to) || c !== down.c) {
+        if (o >= 0) { down.to = o; }
+        down.c = c;
+        paintDraw();
+      }
+      return;
+    }
     if (!down || down.mode !== "pc" || e.pointerId !== down.id) { return; }
     var dx = e.clientX - down.x, dy = e.clientY - down.y;
     if (!down.moved && dx * dx + dy * dy < 36) { return; }
@@ -1694,6 +2098,15 @@
     if (!down || e.pointerId !== down.id) { return; }
     var d = down;
     var i;
+    if (d.mode === "ar") {
+      down = null;
+      i = sqAt(e.clientX, e.clientY);
+      if (i < 0) { i = d.to; }
+      if (i === d.i) { drawToggle("m", String(i), markColor(e)); }
+      else { drawToggle("a", d.i + "-" + i, arrowColor(e)); }
+      paintDraw();
+      return;
+    }
     if (d.mode === "to") {
       down = null;
       i = sqAt(e.clientX, e.clientY);
@@ -1735,6 +2148,7 @@
     if (!down) { return; }
     var d = down;
     down = null;
+    if (d.mode === "ar") { paintDraw(); return; }
     var n = pcs[d.i];
     if (n) {
       n.classList.remove("is-drag");
@@ -1748,12 +2162,15 @@
     var t = e.target && e.target.closest ? e.target.closest(".tc-sq") : null;
     if (!t || t._i == null) { return; }
     var i = t._i;
-    if (sel >= 0 && targets && targets[i] && canMove()) { tryMove(sel, i, false); return; }
+    if (pen) { drawToggle("m", String(i), "r"); paintDraw(); return; }
+    if (sel >= 0 && targets && targets[i] && (canMove() || canPre())) { tryMove(sel, i, false); return; }
     if (movable(i)) {
       if (sel === i) { deselect(); } else { select(i); }
       return;
     }
     if (sel >= 0) { deselect(); }
+    preClear();
+    drawClear();
   }
 
   function onKey(e) {
@@ -1765,7 +2182,10 @@
     else if (e.key === "ArrowDown") { row++; }
     else if (e.key === "ArrowLeft") { col--; }
     else if (e.key === "ArrowRight") { col++; }
-    else if (e.key === "Escape") { if (sel >= 0) { deselect(); } return; }
+    else if (e.key === "Escape") {
+      if (sel >= 0) { deselect(); } else { preClear(); drawClear(); }
+      return;
+    }
     else { return; }
     e.preventDefault();
     if (row < 0 || row > 7 || col < 0 || col > 7) { return; }
@@ -1773,20 +2193,23 @@
   }
 
   function tryMove(from, to, dropped) {
-    var list = view && view.legal && view.legal[from] && view.legal[from][to];
+    var real = canMove();
+    var list = null;
+    if (real) { list = view.legal[from] && view.legal[from][to]; }
+    else if (canPre()) { list = (preTargets(from) || {})[to]; }
     if (!list || !list.length) {
       if (dropped && pcs[from]) { setPos(pcs[from], from); }
       return;
     }
     if (list.length > 1) {
-      openPromo(from, to, dropped);
+      openPromo(from, to, dropped, !real);
       return;
     }
-    commit(list[0]);
+    if (real) { commit(list[0]); } else { preAdd(list[0]); }
   }
 
-  function openPromo(from, to, dropped) {
-    var code = view.board[from];
+  function openPromo(from, to, dropped, early) {
+    var code = (early ? shown() : view.board)[from];
     var side = sideOf(code);
     var d = disp(to);
     var box = el("div", "tc-promo");
@@ -1812,7 +2235,8 @@
         if (!armed) { return; }
         var p = promo;
         closePromo(true);
-        if (p) { commit(sqName(p.from) + sqName(p.to) + t); }
+        if (!p) { return; }
+        if (p.pre) { preAdd(sqName(p.from) + sqName(p.to) + t); } else { commit(sqName(p.from) + sqName(p.to) + t); }
       });
       colm.appendChild(b);
       if (!first) { first = b; }
@@ -1820,7 +2244,7 @@
     box.appendChild(colm);
     box.addEventListener("keydown", function (e) { if (e.key === "Escape") { closePromo(false); } });
     ui.bw.appendChild(box);
-    promo = { from: from, to: to, box: box, dropped: dropped };
+    promo = { from: from, to: to, box: box, dropped: dropped, pre: !!early };
     if (first) { call(function () { first.focus({ preventScroll: true }); }); }
   }
 
@@ -1860,7 +2284,8 @@
     };
     sel = -1;
     targets = null;
-    placePieces(view.board, true);
+    drawClear();
+    placePieces(shown(), true);
     paint();
     renderBars();
     renderStatus();
@@ -1888,7 +2313,8 @@
         toast(h.rate ? T.rate : T.fail);
         haptic("note", "error"); sound("illegal");
       }
-      if (st && st.status === "on") { schedule(POLL); }
+      if (pre.dirty) { preSync(); }
+      else if (st && st.status === "on") { schedule(POLL); }
     }, function () {
       pending = false;
       revert();
@@ -1913,7 +2339,7 @@
     pollTimer = 0;
     if (stopped) { return; }
     if (document.visibilityState === "hidden") { return; }
-    if (pending || inflight) { schedule(POLL); return; }
+    if (pending || inflight || pre.busy) { schedule(POLL); return; }
     inflight = true;
     var my = ++seq;
     post({}).then(function (res) {
@@ -1927,6 +2353,7 @@
         net(false);
         adopt(h.state, false);
         if (!photosAsked) { loadPhotos(); }
+        if (pre.dirty && !pending && !pre.busy) { preSync(); return; }
         if (st.status === "on") { schedule(POLL); }
         return;
       }
@@ -2598,6 +3025,8 @@
     down = null;
     promo = null;
     pending = false;
+    pre = { q: [], base: 0, busy: false, dirty: false };
+    draw = { a: {}, m: {} };
     endShown = false;
     sounded = -1;
     movesKey = "";
