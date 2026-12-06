@@ -2958,6 +2958,81 @@ button { font: inherit; color: inherit; }
   background: var(--kill);
   box-shadow: 0 8px 18px -12px var(--kill-glow);
 }
+.tm-sys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.tm-sys + .tm-sys {
+  margin-top: 6px;
+}
+.tm-sys + .tm-msg {
+  margin-top: 14px;
+}
+.tm-sys[data-k="phase"]::before,
+.tm-sys[data-k="phase"]::after {
+  content: "";
+  flex: 1 1 0;
+  min-width: 12px;
+  height: 1px;
+  background: var(--frame-line);
+}
+.tm-sys-p {
+  flex: 0 1 auto;
+  display: block;
+  max-width: min(92%, 400px);
+  margin: 0;
+  padding: 7px 13px;
+  border-radius: 14px;
+  background: var(--tile);
+  box-shadow: inset 0 0 0 1px var(--tile-line);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+.tm-sys-p .tm-i {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  color: var(--mute);
+}
+.tm-sys-p .tm-role {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.tm-sys-t {
+  overflow-wrap: anywhere;
+}
+.tm-sys-n {
+  font-weight: 800;
+}
+.tm-sys[data-k="phase"] .tm-sys-p {
+  padding: 2px 0;
+  background: none;
+  box-shadow: none;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.tm-sys[data-t="dead"] .tm-sys-p,
+.tm-sys[data-t="voted"] .tm-sys-p {
+  background: var(--red-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 90, 106, .2);
+}
+:root[data-scheme="light"] .tm-sys[data-t="dead"] .tm-sys-p,
+:root[data-scheme="light"] .tm-sys[data-t="voted"] .tm-sys-p {
+  box-shadow: inset 0 0 0 1px rgba(212, 42, 60, .16);
+}
+.tm-sys[data-t="dead"] .tm-i,
+.tm-sys[data-t="voted"] .tm-i {
+  color: var(--red);
+}
 .tm-chat-new {
   position: absolute;
   left: 50%;
