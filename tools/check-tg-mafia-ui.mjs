@@ -3,12 +3,13 @@
 // day, vote, the end for every winner, a dead player and a spectator in a running
 // game, errors (no Telegram, empty initData, 403, 404, 409, 429, network), polling,
 // photos, the room chat (tabs, reasons, send, poll, 409 / 429, wipe at the end),
+// the game's own lines in the room chat (night, deaths, day, vote and its result),
 // 320-600 px, dark / light and reduced motion.
 // telegram-web-app.js is a stub that records calls, the page gets the site's
 // Telegram CSP from public_html/.htaccess and /api/cm_mafia.php is answered by
 // page.route from fixture states, so no real room is touched.
 //
-//   node tools/check-tg-mafia-ui.mjs [static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,chat,widths,light,motion,shots] [http://127.0.0.1:9501] [out-dir]
+//   node tools/check-tg-mafia-ui.mjs [static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,chat,sys,widths,light,motion,shots] [http://127.0.0.1:9501] [out-dir]
 //
 // Needs a PHP server over public_html and Playwright next to this script
 // (tools/node_modules, Chrome through channel: 'chrome').
@@ -17,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ALL = 'static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,chat,widths,light,motion,shots';
+const ALL = 'static,lobby,reveal,night,day,vote,done,out,leave,errors,notg,poll,photos,chat,sys,widths,light,motion,shots';
 const want = new Set((process.argv[2] || ALL).split(','));
 const ORIGIN = process.argv[3] || 'http://127.0.0.1:9501';
 const OUT = path.resolve(process.argv[4] || path.join(HERE, 'scratch_tg_mafia_shots'));
@@ -282,7 +283,7 @@ function okAct(state) {
 }
 
 if (want.has('static')) {
-  const js = fs.readFileSync(path.join(PUB, 'js', 'tg-mafia.js'), 'utf8');
+  const js = fs.readFileSync(path.join(PUB, 'js', 'tg-mafia.js'), 'utf8').split(String.fromCharCode(13)).join('');
   const css = fs.readFileSync(path.join(PUB, 'css', 'tg-mafia.css'), 'utf8');
   check('static: no comments in js', !/^\s*\/\//m.test(js) && !js.includes('/*'));
   check('static: no comments in css', !css.includes('/*'));
@@ -1148,6 +1149,77 @@ if (want.has('chat')) {
     const an = await p.locator('.tm-chat').evaluate(n => getComputedStyle(n).animationName);
     check('chat reduced motion: panel appears without animation', an === 'none' && await chatOpen(p), an);
     await clean(p, errs, 'chat motion');
+    await ctx.close();
+  }
+}
+
+if (want.has('sys')) {
+  const sys = (e, ago) => ({ id: ++MID, from: 0, name: '', chan: 'all', text: JSON.stringify(e), at: Date.now() - ago });
+  const raw = (text, ago) => ({ id: ++MID, from: 0, name: '', chan: 'all', text, at: Date.now() - ago });
+  const sysTalk = () => [
+    sys({ t: 'start' }, 300000), sys({ t: 'night', r: 1 }, 300000),
+    sys({ t: 'dead', r: 1, id: 55, role: 'doctor' }, 250000), sys({ t: 'day', r: 1 }, 250000),
+    msg(31, 'Это Коля, точно', 'all', 200000), msg(44, 'Нет, я мирный!', 'all', 190000),
+    sys({ t: 'vote', r: 1 }, 150000), sys({ t: 'voted', r: 1, id: 88, role: 'civ' }, 100000), sys({ t: 'night', r: 2 }, 100000),
+    sys({ t: 'dead', r: 2, id: 72, role: 'lover' }, 30000), sys({ t: 'day', r: 2 }, 30000),
+    raw('не json', 25000), sys({ t: 'boom' }, 25000), sys({ t: 'end', win: 'town' }, 25000),
+    msg(44, 'Опять жаркая ночь', 'all', 20000)
+  ];
+  const lines = p => p.evaluate(() => [...document.querySelectorAll('.tm-chat-list > li')].map(n => {
+    const sysLi = n.classList.contains('tm-sys');
+    const pp = n.querySelector('.tm-sys-p');
+    return { id: +n.dataset.id, sys: sysLi, t: n.dataset.t || '', k: n.dataset.k || '', text: sysLi ? n.querySelector('.tm-sys-t').textContent.split(String.fromCharCode(160)).join(' ') : '', role: (n.querySelector('.tm-role') || {}).textContent || '', bold: (n.querySelector('.tm-sys-n') || {}).textContent || '', bg: pp ? getComputedStyle(pp).backgroundColor : '', ic: !!n.querySelector('.tm-sys-p > svg'), w: pp ? pp.getBoundingClientRect().width : 0 };
+  }));
+  for (const scheme of ['dark', 'light']) {
+    const { ctx, p, errs, srv } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { state: FIX.day, local: SEEN, chat: sysTalk, scheme: scheme === 'light' ? 'light' : undefined });
+    await p.waitForTimeout(300);
+    check(`sys ${scheme}: badge counts people only (3), not the game lines`, (await txt(p, '.tm-chat-btn .tm-badge')) === '3');
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    const L = await lines(p);
+    const order = L.map(x => x.sys ? x.t : 'msg');
+    check(`sys ${scheme}: game lines between messages in order, junk and «end» skipped`, JSON.stringify(order) === JSON.stringify(['start', 'night', 'dead', 'day', 'msg', 'msg', 'vote', 'voted', 'night', 'dead', 'day', 'msg']), order);
+    check(`sys ${scheme}: ids ascend`, L.every((x, i) => !i || x.id > L[i - 1].id), L.map(x => x.id));
+    const by = (t, n = 0) => L.filter(x => x.t === t)[n];
+    check(`sys ${scheme}: start line`, by('start').text === 'Роли розданы — игра началась' && by('start').k === 'phase', by('start'));
+    check(`sys ${scheme}: night line with round`, by('night').text === 'Ночь 1 · город засыпает, просыпается мафия' && by('night', 1).text.startsWith('Ночь 2 '), [by('night'), by('night', 1)]);
+    check(`sys ${scheme}: day and vote lines`, by('day').text === 'День 1 · город просыпается, обсуждаем' && by('vote').text === 'Голосование · выбираем, кого изгнать', [by('day'), by('vote')]);
+    check(`sys ${scheme}: death — bold name and open role`, by('dead').text === 'Этой ночью погибает Марина' && by('dead').bold === 'Марина' && by('dead').role === 'Доктор' && by('dead', 1).role === 'Любовница', [by('dead'), by('dead', 1)]);
+    check(`sys ${scheme}: vote result — name and role`, by('voted').text === 'Город изгоняет Света' && by('voted').role === 'Мирный', by('voted'));
+    check(`sys ${scheme}: every line has an icon`, L.filter(x => x.sys).every(x => x.ic));
+    check(`sys ${scheme}: phase lines are plain, death and vote result are tinted pills`, L.filter(x => x.k === 'phase').every(x => x.bg === 'rgba(0, 0, 0, 0)') && by('dead').bg !== 'rgba(0, 0, 0, 0)' && by('voted').bg === by('dead').bg, L.map(x => [x.t, x.bg]));
+    check(`sys ${scheme}: game lines are not chat bubbles`, (await count(p, '.tm-chat-list .tm-sys .tm-msg-b')) === 0 && (await count(p, '.tm-chat-list .tm-msg')) === 3);
+    const ov = await p.evaluate(() => { const l = document.querySelector('.tm-chat-list'); return { sw: l.scrollWidth, cw: l.clientWidth }; });
+    check(`sys ${scheme}: no sideways scroll in the chat`, ov.sw <= ov.cw, ov);
+    await shot(p, `mafia-chat-sys-390-${scheme}`);
+    if (scheme === 'dark') {
+      await p.locator('.tm-chat-x').click();
+      await p.waitForTimeout(300);
+      srv.chat.push(sys({ t: 'vote', r: 2 }, 0));
+      await p.waitForTimeout(2600);
+      check('sys poll: a new game line arrives, no badge for it', !(await vis(p, '.tm-chat-btn .tm-badge')));
+      srv.chat.push(msg(31, 'Голосуем за Колю', 'all', 0));
+      await p.waitForTimeout(2600);
+      check('sys poll: a person\'s message still raises the badge', (await txt(p, '.tm-chat-btn .tm-badge')) === '1');
+      await p.locator('.tm-chat-btn').tap();
+      await p.waitForTimeout(400);
+      const L2 = await lines(p);
+      check('sys poll: new vote line sits before the new message', L2.length === 14 && L2[12].t === 'vote' && L2[12].text.startsWith('Голосование') && !L2[13].sys, L2.slice(-3));
+    }
+    await clean(p, errs, 'sys ' + scheme);
+    await ctx.close();
+  }
+  {
+    const { ctx, p, errs } = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, { state: FIX.day, local: SEEN, chat: () => [sys({ t: 'left', r: 2, id: 31, role: 'maniac' }, 5000), sys({ t: 'novote', r: 2 }, 4000), sys({ t: 'calm', r: 3 }, 3000)] });
+    await p.locator('.tm-chat-btn').tap();
+    await p.waitForTimeout(400);
+    const L = await lines(p);
+    check('sys 320: long name wraps inside the pill, role shown', L[0].text === 'Очень-очень длинное имя игрока для проверки выходит из игры' && L[0].role === 'Маньяк' && L[0].w <= 300, L[0]);
+    check('sys 320: calm and novote lines', L[1].text === 'Город не договорился — никого не изгнали' && L[2].text === 'Этой ночью никто не погиб', L.slice(1));
+    const ov = await p.evaluate(() => { const l = document.querySelector('.tm-chat-list'); return { sw: l.scrollWidth, cw: l.clientWidth }; });
+    check('sys 320: no sideways scroll', ov.sw <= ov.cw, ov);
+    await shot(p, 'mafia-chat-sys-320-dark');
+    await clean(p, errs, 'sys 320');
     await ctx.close();
   }
 }
