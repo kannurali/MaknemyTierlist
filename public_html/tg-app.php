@@ -15,6 +15,8 @@
 // Telegram в игре ведёт обратно в меню. mf<id> — комната «Мафии»
 // чат-менеджера (js/tg-mafia.js, api/cm_mafia.php, api/lib/cm/mafia.php).
 // dr<id> — партия в шашки (js/tg-checkers.js, api/cm_checkers.php).
+// sb<id> — комната «Морского боя» (js/tg-sea.js, api/cm_sea.php,
+// api/lib/cm/sea.php).
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
@@ -27,7 +29,8 @@ $tgBlocks = $tgGame === 'blocks';
 $tgMenu = $tgGame === 'menu';
 $tgMafia = preg_match('/^mf[1-9][0-9]{0,9}\z/', $tgStart) === 1;
 $tgCheckers = preg_match('/^dr[1-9][0-9]{0,9}\z/', $tgStart) === 1;
-$tgGo = $tgChess || $tgMafia || $tgCheckers || $tgGame !== '' ? '' : tg_page_path($tgStart);
+$tgSea = preg_match('/^sb[1-9][0-9]{0,9}\z/', $tgStart) === 1;
+$tgGo = $tgChess || $tgMafia || $tgCheckers || $tgSea || $tgGame !== '' ? '' : tg_page_path($tgStart);
 $tgMap = [];
 foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 ?>
@@ -69,12 +72,18 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <base href="/" />
 <link rel="stylesheet" href="css/tg-mafia.css?v=3" />
 <script src="js/tg-mafia.js?v=3" defer></script>
+<?php elseif ($tgSea): ?>
+<title>Морской бой — MAKNEMY</title>
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<base href="/" />
+<link rel="stylesheet" href="css/tg-sea.css?v=1" />
+<script src="js/tg-sea.js?v=1" defer></script>
 <?php elseif ($tgMenu): ?>
 <title>Игры — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-games.css?v=4" />
-<script src="js/tg-games.js?v=4" defer></script>
+<link rel="stylesheet" href="css/tg-games.css?v=5" />
+<script src="js/tg-games.js?v=5" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
@@ -104,6 +113,9 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <?php elseif ($tgMafia): ?>
 <main class="tm" id="tm" aria-busy="true"></main>
 <noscript><p class="tm-noscript">Включите JavaScript, чтобы играть в мафию.</p></noscript>
+<?php elseif ($tgSea): ?>
+<main class="sb" id="sb" aria-busy="true"></main>
+<noscript><p class="sb-noscript">Включите JavaScript, чтобы играть в морской бой.</p></noscript>
 <?php elseif ($tgMenu): ?>
 <main class="tgm" id="tgm" aria-busy="true"></main>
 <noscript><p class="tgm-noscript">Включите JavaScript, чтобы открыть игры.</p></noscript>

@@ -74,6 +74,18 @@
   --mf-moon: #eef3ff;
   --mf-moon-glow: rgba(180, 205, 255, .3);
   --mf-ico: #6fb6ff;
+  --sb-sea-a: #031226;
+  --sb-sea-b: #0b3156;
+  --sb-grid: rgba(98, 227, 255, .17);
+  --sb-ring: rgba(98, 227, 255, .24);
+  --sb-sweep: rgba(98, 227, 255, .2);
+  --sb-hull: #9cb4ce;
+  --sb-edge: #06182c;
+  --sb-sup: #5f7898;
+  --sb-miss: #8fc4e6;
+  --sb-flare: #ff5a2a;
+  --sb-ember: rgba(255, 178, 62, .55);
+  --sb-ico: #62e3ff;
   --ck-trail: rgba(238, 243, 255, .92);
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -143,6 +155,18 @@
   --mf-moon: #9fb3df;
   --mf-moon-glow: rgba(255, 255, 255, .7);
   --mf-ico: #2366d1;
+  --sb-sea-a: #f4f8fc;
+  --sb-sea-b: #d6e6f5;
+  --sb-grid: rgba(31, 111, 209, .2);
+  --sb-ring: rgba(31, 111, 209, .26);
+  --sb-sweep: rgba(31, 111, 209, .12);
+  --sb-hull: #22395a;
+  --sb-edge: #0a1628;
+  --sb-sup: #9bd8ff;
+  --sb-miss: #4c76a3;
+  --sb-flare: #e2431a;
+  --sb-ember: rgba(228, 138, 0, .38);
+  --sb-ico: #1f6fd1;
   --ck-trail: rgba(11, 19, 41, .7);
 }
 
@@ -894,6 +918,77 @@ button { font: inherit; color: inherit; }
   min-width: 0;
 }
 
+.tgm-sea-art {
+  background: radial-gradient(90% 130% at 80% 50%, var(--sb-sea-b), var(--sb-sea-a) 72%);
+}
+.tgm-sea-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(90deg, var(--sb-sea-a) 28%, rgba(0, 0, 0, 0) 62%);
+  pointer-events: none;
+}
+.tgm-sea-sv {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tgm-sea-grid {
+  fill: none;
+  stroke: var(--sb-grid);
+  stroke-width: 1;
+}
+.tgm-sea-ring {
+  fill: none;
+  stroke: var(--sb-ring);
+  stroke-width: 1;
+}
+.tgm-sea-sweep {
+  fill: var(--sb-sweep);
+  transform-origin: 230px 62px;
+  animation: tgm-sea-spin 7s linear infinite;
+}
+.tgm-sea-hull {
+  fill: var(--sb-hull);
+  stroke: var(--sb-edge);
+  stroke-width: 1;
+}
+.tgm-sea-sup {
+  fill: var(--sb-sup);
+}
+.tgm-sea-miss {
+  fill: var(--sb-miss);
+}
+.tgm-sea-ripple {
+  fill: none;
+  stroke: var(--sb-miss);
+  stroke-width: 1.2;
+  transform-origin: 170px 72px;
+  animation: tgm-sea-ripple 2.8s ease-out infinite;
+}
+.tgm-sea-fire {
+  fill: var(--sb-ember);
+  transform-origin: 210px 32px;
+  animation: tgm-sea-fire 1.8s ease-in-out infinite alternate;
+}
+.tgm-sea-hit {
+  fill: none;
+  stroke: var(--sb-flare);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.tgm-sea .tgm-cap {
+  max-width: 58%;
+}
+.tgm-sea-ico {
+  color: var(--sb-ico);
+}
+
 .tgm-sheet {
   position: fixed;
   inset: 0;
@@ -1024,6 +1119,17 @@ button { font: inherit; color: inherit; }
   from { opacity: .4; transform: translateY(64px); }
   to { opacity: 1; transform: none; }
 }
+@keyframes tgm-sea-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes tgm-sea-ripple {
+  0% { opacity: .9; transform: scale(.4); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes tgm-sea-fire {
+  from { opacity: .55; transform: scale(.85); }
+  to { opacity: 1; transform: scale(1.12); }
+}
 @keyframes tgm-eye {
   0%, 100% { opacity: .45; }
   50% { opacity: 1; }
@@ -1085,8 +1191,14 @@ button { font: inherit; color: inherit; }
   .tgm-sheet-card,
   .tgm-board.is-swap,
   .tgm-list.is-swap,
-  .tgm-eye-glow {
+  .tgm-eye-glow,
+  .tgm-sea-sweep,
+  .tgm-sea-ripple,
+  .tgm-sea-fire {
     transition: none;
     animation: none;
+  }
+  .tgm-sea-ripple {
+    opacity: 0;
   }
 }

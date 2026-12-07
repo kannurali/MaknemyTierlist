@@ -129,7 +129,8 @@ function cm_games_tick(PDO $pdo, array $cfg, callable $send, int $now): int {
         $n++;
     }
     return $n + cm_duel_tick($pdo, $cfg, $send, $now) + cm_chess_tick($pdo, $cfg, $send, $now)
-        + cm_checkers_tick($pdo, $cfg, $send, $now) + cm_mafia_tick($pdo, $cfg, $send, $now);
+        + cm_checkers_tick($pdo, $cfg, $send, $now) + cm_mafia_tick($pdo, $cfg, $send, $now)
+        + cm_sea_tick($pdo, $cfg, $send, $now);
 }
 
 // --------------------------------------------------------------------------

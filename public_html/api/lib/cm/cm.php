@@ -11,7 +11,7 @@ require_once __DIR__ . '/../checkers.php';
 
 foreach (['db', 'texts', 'parse', 'send', 'queue', 'ranks', 'punish', 'words', 'filters', 'spam',
           'welcome', 'reports', 'cleanup', 'notes', 'timers', 'stats', 'rep', 'awards', 'profile',
-          'fun', 'farm', 'offers', 'dice', 'duel', 'chess', 'checkers', 'mafia', 'love', 'clans', 'router', 'cron'] as $cm_part) {
+          'fun', 'farm', 'offers', 'dice', 'duel', 'chess', 'checkers', 'mafia', 'sea', 'love', 'clans', 'router', 'cron'] as $cm_part) {
     require_once __DIR__ . '/' . $cm_part . '.php';
 }
 unset($cm_part);
