@@ -73,6 +73,10 @@
     mafiaLead: "4\u201316 игроков, роли тайные: мафия, доктор, комиссар\u2026",
     mafiaDesc: "Открой комнату в\u00a0чате группы словом",
     mafiaWord: "мафия",
+    sea: "Морской бой",
+    seaLead: "2 игрока, поле 10\u00d710, 30\u00a0секунд на\u00a0выстрел",
+    seaDesc: "Открой комнату в\u00a0чате группы словами",
+    seaWord: "морской бой",
     winForms: ["победа", "победы", "побед"],
     play: "Играть",
     top: "Топ",
@@ -1316,6 +1320,74 @@
     return card;
   }
 
+  function seaArt() {
+    var s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", "0 0 300 124");
+    s.setAttribute("preserveAspectRatio", "xMaxYMid slice");
+    s.setAttribute("aria-hidden", "true");
+    s.setAttribute("focusable", "false");
+    s.setAttribute("class", "tgm-sea-sv");
+    function shape(tag, attrs, cls) {
+      var n = document.createElementNS(NS, tag);
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, String(attrs[k])); }
+      }
+      n.setAttribute("class", cls);
+      return n;
+    }
+    function hull(x, y, len) {
+      var e = x + len * 20;
+      s.appendChild(shape("path", { d: "M" + (x + 5) + " " + (y + 6) + "C" + (x + 1) + " " + (y + 7) + " " + (x + 1) + " " + (y + 13) + " " + (x + 5) + " " + (y + 14) + "L" + (e - 8) + " " + (y + 14) + "C" + (e - 3) + " " + (y + 13.5) + " " + (e - 1) + " " + (y + 11) + " " + (e - 1) + " " + (y + 10) + "C" + (e - 1) + " " + (y + 9) + " " + (e - 3) + " " + (y + 6.5) + " " + (e - 8) + " " + (y + 6) + "Z" }, "tgm-sea-hull"));
+      s.appendChild(shape("rect", { x: x + len * 10 - 6, y: y + 7.5, width: 12, height: 5, rx: 1.6 }, "tgm-sea-sup"));
+    }
+    var grid = "";
+    for (var gx = 120; gx <= 300; gx += 20) { grid += "M" + gx + " 2V122"; }
+    for (var gy = 2; gy <= 122; gy += 20) { grid += "M120 " + gy + "H300"; }
+    s.appendChild(shape("path", { d: grid }, "tgm-sea-grid"));
+    var rings = [24, 48, 72];
+    for (var i = 0; i < rings.length; i++) { s.appendChild(shape("circle", { cx: 230, cy: 62, r: rings[i] }, "tgm-sea-ring")); }
+    s.appendChild(shape("path", { d: "M230 62L230 -10A72 72 0 0 1 292 26Z" }, "tgm-sea-sweep"));
+    hull(140, 22, 4);
+    hull(240, 82, 2);
+    var miss = [[170, 72], [270, 32], [130, 112], [250, 112], [210, 92]];
+    for (var m = 0; m < miss.length; m++) { s.appendChild(shape("circle", { cx: miss[m][0], cy: miss[m][1], r: 2.2 }, "tgm-sea-miss")); }
+    s.appendChild(shape("circle", { cx: 170, cy: 72, r: 6 }, "tgm-sea-ripple"));
+    s.appendChild(shape("circle", { cx: 210, cy: 32, r: 11 }, "tgm-sea-fire"));
+    s.appendChild(shape("path", { d: "M205 27l10 10M215 27l-10 10" }, "tgm-sea-hit"));
+    return s;
+  }
+
+  function buildSea() {
+    var card = el("section", "tgm-card tgm-sea");
+    card.setAttribute("aria-labelledby", "tgm-t-sea");
+    var art = el("div", "tgm-art tgm-sea-art");
+    art.appendChild(seaArt());
+    var cap = el("div", "tgm-cap");
+    var h = el("h2", "tgm-name", T.sea);
+    h.id = "tgm-t-sea";
+    cap.appendChild(h);
+    cap.appendChild(el("p", "tgm-desc", T.seaLead));
+    art.appendChild(cap);
+    card.appendChild(art);
+    var bodyEl = el("div", "tgm-body tgm-mafia-body");
+    var p = el("p", "tgm-mafia-how");
+    var ico = el("span", "tgm-mafia-ico tgm-sea-ico");
+    ico.setAttribute("aria-hidden", "true");
+    ico.appendChild(svgIcon(ICONS.chat));
+    p.appendChild(ico);
+    var line = el("span", "tgm-mafia-text");
+    line.appendChild(document.createTextNode(T.seaDesc + " "));
+    var word = el("span", "tgm-word");
+    word.appendChild(el("span", "tgm-q", "\u00ab"));
+    word.appendChild(document.createTextNode(T.seaWord));
+    word.appendChild(el("span", "tgm-q", "\u00bb"));
+    line.appendChild(word);
+    p.appendChild(line);
+    bodyEl.appendChild(p);
+    card.appendChild(bodyEl);
+    return card;
+  }
+
   function buildSheet() {
     var wrap = el("div", "tgm-sheet");
     wrap.hidden = true;
@@ -1397,6 +1469,7 @@
     col.appendChild(buildGame("blocks"));
     col.appendChild(buildChess());
     col.appendChild(buildMafia());
+    col.appendChild(buildSea());
     root.appendChild(col);
     root.appendChild(buildSheet());
     syncLevels();

@@ -102,6 +102,17 @@ function cm_sqlite_tables(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_mafia_chat (
         id INTEGER PRIMARY KEY AUTOINCREMENT, game_id INTEGER NOT NULL, chan TEXT NOT NULL,
         user_id INTEGER NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL, at_ms INTEGER NOT NULL)");
+    // морской бой — docs/migrations/2026-12-07-cm-sea.sql
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cm_sea (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, host_id INTEGER NOT NULL,
+        invite_id INTEGER NOT NULL DEFAULT 0, invite_name TEXT NOT NULL DEFAULT '', msg_id INTEGER NOT NULL DEFAULT 0,
+        phase TEXT NOT NULL DEFAULT 'lobby', turn_id INTEGER NOT NULL DEFAULT 0, first_id INTEGER NOT NULL DEFAULT 0,
+        phase_at INTEGER NOT NULL, due_at INTEGER NOT NULL DEFAULT 0, players TEXT NOT NULL, log TEXT NOT NULL,
+        winner INTEGER NOT NULL DEFAULT 0, why TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL)");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cm_sea_chat (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, game_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+        name TEXT NOT NULL, body TEXT NOT NULL, at_ms INTEGER NOT NULL)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_couples (
         id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, a_id INTEGER NOT NULL, b_id INTEGER NOT NULL,
         since INTEGER NOT NULL, xp INTEGER NOT NULL DEFAULT 0, xp_day INTEGER NOT NULL DEFAULT 0,

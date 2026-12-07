@@ -14,6 +14,8 @@
 // открывается своим ключом с from=games в адресе, и тогда кнопка «Назад»
 // Telegram в игре ведёт обратно в меню. mf<id> — комната «Мафии»
 // чат-менеджера (js/tg-mafia.js, api/cm_mafia.php, api/lib/cm/mafia.php).
+// sb<id> — комната «Морского боя» (js/tg-sea.js, api/cm_sea.php,
+// api/lib/cm/sea.php).
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
 $tgStart = is_string($_GET['tgWebAppStartParam'] ?? null) ? $_GET['tgWebAppStartParam'] : '';
@@ -25,7 +27,8 @@ $tgSnake = $tgGame === 'snake';
 $tgBlocks = $tgGame === 'blocks';
 $tgMenu = $tgGame === 'menu';
 $tgMafia = preg_match('/^mf[1-9][0-9]{0,9}\z/', $tgStart) === 1;
-$tgGo = $tgChess || $tgMafia || $tgGame !== '' ? '' : tg_page_path($tgStart);
+$tgSea = preg_match('/^sb[1-9][0-9]{0,9}\z/', $tgStart) === 1;
+$tgGo = $tgChess || $tgMafia || $tgSea || $tgGame !== '' ? '' : tg_page_path($tgStart);
 $tgMap = [];
 foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 ?>
@@ -61,6 +64,12 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <base href="/" />
 <link rel="stylesheet" href="css/tg-mafia.css?v=2" />
 <script src="js/tg-mafia.js?v=2" defer></script>
+<?php elseif ($tgSea): ?>
+<title>Морской бой — MAKNEMY</title>
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<base href="/" />
+<link rel="stylesheet" href="css/tg-sea.css?v=1" />
+<script src="js/tg-sea.js?v=1" defer></script>
 <?php elseif ($tgMenu): ?>
 <title>Игры — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
@@ -93,6 +102,9 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <?php elseif ($tgMafia): ?>
 <main class="tm" id="tm" aria-busy="true"></main>
 <noscript><p class="tm-noscript">Включите JavaScript, чтобы играть в мафию.</p></noscript>
+<?php elseif ($tgSea): ?>
+<main class="sb" id="sb" aria-busy="true"></main>
+<noscript><p class="sb-noscript">Включите JavaScript, чтобы играть в морской бой.</p></noscript>
 <?php elseif ($tgMenu): ?>
 <main class="tgm" id="tgm" aria-busy="true"></main>
 <noscript><p class="tgm-noscript">Включите JavaScript, чтобы открыть игры.</p></noscript>
