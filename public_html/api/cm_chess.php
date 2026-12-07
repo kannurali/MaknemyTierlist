@@ -9,6 +9,9 @@ require_once __DIR__ . '/lib/cm/cm.php';
 //   → состояние партии (cm_chess_view); мини-приложение спрашивает его раз
 //     в пару секунд, пока партия идёт. Заодно ловит вышедший срок хода.
 // POST {…, "move": "e2e4"} — ход (превращение — "e7e8q").
+// POST {…, "premove": "e7e5 g8f6", "ply": 12} — цепочка pre-move ('' —
+//   снять), ply — число ходов партии, от которого она собрана (409 stale,
+//   если партия ушла дальше); cm_chess_premove, лимит — общий с ходами.
 // POST {…, "act": "resign" | "draw" | "draw_yes" | "draw_no"}.
 //   Отказ хода или действия — 409 {"ok": false, "error": "illegal" | "turn" |
 //   "over", "state": …}: мини-приложение откатывает доску к state.
@@ -75,16 +78,22 @@ if (!defined('TESTING')) {
     $ended = false;
     $move = $body['move'] ?? null;
     $act = $body['act'] ?? null;
-    if (is_string($move) || is_string($act)) {
-        $bucket = is_string($move) ? 'cm_chess_move' : 'cm_chess_act';
-        $max = is_string($move) ? CM_CHESS_MOVES_PER_HOUR : CM_CHESS_ACTS_PER_HOUR;
+    $pre = $body['premove'] ?? null;
+    if (is_string($move) || is_string($act) || is_string($pre)) {
+        $bucket = is_string($act) ? 'cm_chess_act' : 'cm_chess_move';
+        $max = is_string($act) ? CM_CHESS_ACTS_PER_HOUR : CM_CHESS_MOVES_PER_HOUR;
         if (!rate_limit_allow($bucket, (string)$uid, $max, 3600, time())) {
             json_out(['ok' => false, 'error' => 'rate'], 429);
             exit;
         }
-        [$err, $g, $ended] = is_string($move)
-            ? cm_chess_play($pdo, $g, $uid, substr($move, 0, 5), $nowMs)
-            : cm_chess_act($pdo, $g, $uid, substr($act, 0, 8), $nowMs);
+        if (is_string($move)) {
+            [$err, $g, $ended] = cm_chess_play($pdo, $g, $uid, substr($move, 0, 5), $nowMs);
+        } elseif (is_string($pre)) {
+            $ply = isset($body['ply']) && is_int($body['ply']) ? $body['ply'] : null;
+            [$err, $g, $ended] = cm_chess_premove($pdo, $g, $uid, substr($pre, 0, 80), $nowMs, $ply);
+        } else {
+            [$err, $g, $ended] = cm_chess_act($pdo, $g, $uid, substr($act, 0, 8), $nowMs);
+        }
     } else {
         $done = cm_chess_due($pdo, $g, $nowMs);
         if ($done !== null) {

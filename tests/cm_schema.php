@@ -92,6 +92,16 @@ function cm_sqlite_tables(PDO $pdo): void {
         rev INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)");
     // docs/migrations/2026-11-28-cm-chess960.sql
     $pdo->exec("ALTER TABLE cm_chess ADD COLUMN start_fen TEXT NOT NULL DEFAULT ''");
+    // docs/migrations/2026-12-07-cm-chess-premove.sql
+    $pdo->exec("ALTER TABLE cm_chess ADD COLUMN premove TEXT NOT NULL DEFAULT ''");
+    // шашки — docs/migrations/2026-12-07-cm-checkers.sql
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cm_checkers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, white_id INTEGER NOT NULL,
+        black_id INTEGER NOT NULL, base_ms INTEGER NOT NULL, white_ms INTEGER NOT NULL, black_ms INTEGER NOT NULL,
+        board TEXT NOT NULL, turn TEXT NOT NULL DEFAULT 'w', quiet INTEGER NOT NULL DEFAULT 0, moves TEXT NOT NULL,
+        turn_at INTEGER NOT NULL, due_at INTEGER NOT NULL DEFAULT 0, draw_by TEXT NOT NULL DEFAULT '',
+        msg_id INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'on', result TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)");
     // мафия — docs/migrations/2026-12-03-cm-mafia.sql
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_mafia (
         id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, host_id INTEGER NOT NULL,

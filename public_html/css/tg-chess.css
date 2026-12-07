@@ -296,6 +296,8 @@ button { font: inherit; color: inherit; }
 }
 .tc-sq.is-l.is-last::before { background-color: var(--hl-last-l); }
 .tc-sq.is-d.is-last::before { background-color: var(--hl-last-d); }
+.tc-sq.is-l.is-pre::before,
+.tc-sq.is-d.is-pre::before { background-color: rgba(235, 60, 50, .62); }
 .tc-sq.is-l.is-sel::before { background-color: var(--hl-sel-l); }
 .tc-sq.is-d.is-sel::before { background-color: var(--hl-sel-d); }
 .tc-sq.is-check::before {
@@ -327,6 +329,30 @@ button { font: inherit; color: inherit; }
 .tc-sq.is-d .tc-co { color: var(--sq-l); }
 .tc-co.is-f { right: 3px; bottom: 3px; }
 .tc-co.is-r { top: 3px; left: 3px; }
+
+.tc-marks,
+.tc-arrows {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.tc-marks { z-index: 1; }
+.tc-arrows { z-index: 3; }
+.tc-marks rect { opacity: .8; }
+.tc-arrows path { opacity: .82; }
+.tc-marks .is-r,
+.tc-arrows .is-r { fill: #eb6150; }
+.tc-marks .is-o,
+.tc-arrows .is-o { fill: #ffaa00; }
+.tc-marks .is-g,
+.tc-arrows .is-g { fill: #9fcf3f; }
+.tc-marks .is-b,
+.tc-arrows .is-b { fill: #52b0dc; }
 
 .tc-pieces {
   position: absolute;
@@ -490,9 +516,15 @@ button { font: inherit; color: inherit; }
   -webkit-tap-highlight-color: transparent;
   transition: background-color .15s, color .15s;
 }
-.tc-snd:hover,
+@media (hover: hover) {
+  .tc-snd:hover { background: var(--tint); color: var(--ink); }
+}
 .tc-snd:focus-visible { background: var(--tint); color: var(--ink); outline: none; }
 .tc-snd .tc-ico { width: 20px; height: 20px; }
+.tc-pen { margin: 0; }
+.tc-pen.is-on,
+.tc-pen.is-on:hover,
+.tc-pen.is-on:focus-visible { background: var(--violet); color: #fff; }
 .tc-status {
   margin: 0;
   font-size: 18px;

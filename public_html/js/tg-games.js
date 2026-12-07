@@ -69,6 +69,10 @@
     chessPlay: "Играть со Stockfish",
     chessEmpty: "Пока никто не обыграл бота",
     chessNotIn: "Тебя пока нет в топе — обыграй бота",
+    checkers: "Шашки",
+    checkersLead: "Русские шашки один на\u00a0один, бить обязательно",
+    checkersDesc: "Позови соперника в чате: ответь на его сообщение словом",
+    checkersWord: "шашки",
     mafia: "Мафия",
     mafiaLead: "4\u201316 игроков, роли тайные: мафия, доктор, комиссар\u2026",
     mafiaDesc: "Открой комнату в\u00a0чате группы словом",
@@ -1286,6 +1290,80 @@
     return s;
   }
 
+  function checkersArt() {
+    var sq = 41;
+    var s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", "0 0 205 124");
+    s.setAttribute("aria-hidden", "true");
+    s.setAttribute("focusable", "false");
+    s.setAttribute("class", "tgm-ck");
+    function shape(tag, attrs, cls) {
+      var n = document.createElementNS(NS, tag);
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, String(attrs[k])); }
+      }
+      if (cls) { n.setAttribute("class", cls); }
+      return n;
+    }
+    function at(c, r) { return [205 - sq * (c + 1), sq * r]; }
+    function mid(c, r) { var p = at(c, r); return [p[0] + sq / 2, p[1] + sq / 2]; }
+    function disc(c, r, white, cls, king) {
+      var p = at(c, r);
+      var g = shape("g", { transform: "translate(" + (p[0] + 2.5) + " " + (p[1] + 2.5) + ") scale(.36)" }, "tgm-ck-pc " + (white ? "is-w" : "is-b") + (cls ? " " + cls : ""));
+      g.appendChild(shape("path", { d: "M11 47A39 39 0 0 1 89 47V54A39 39 0 0 1 11 54Z" }, "tgm-ck-side"));
+      g.appendChild(shape("circle", { cx: 50, cy: 47, r: 39 }, "tgm-ck-face"));
+      g.appendChild(shape("circle", { cx: 50, cy: 47, r: 29.5 }, "tgm-ck-groove"));
+      g.appendChild(shape("circle", { cx: 50, cy: 47, r: 19.5 }, "tgm-ck-groove"));
+      if (king) {
+        g.appendChild(shape("path", { d: "M30.5 58.5L28.5 36.5L40.2 46.2L50 31.5L59.8 46.2L71.5 36.5L69.5 58.5Z" }, "tgm-ck-crown"));
+        g.appendChild(shape("path", { d: "M31.4 52.9H68.6L68.1 57.2H31.9Z" }, "tgm-ck-band"));
+      }
+      s.appendChild(g);
+    }
+    var from = at(0, 2);
+    var to = at(2, 0);
+    s.appendChild(shape("rect", { x: from[0], y: from[1], width: sq, height: sq }, "tgm-ck-hl is-from"));
+    s.appendChild(shape("rect", { x: to[0], y: to[1], width: sq, height: sq }, "tgm-ck-hl"));
+    var a = mid(0, 2), m = mid(1, 1), z = mid(2, 0);
+    s.appendChild(shape("path", { d: "M" + a[0] + " " + a[1] + "Q" + (m[0] + 15) + " " + (m[1] - 15) + " " + z[0] + " " + z[1] }, "tgm-ck-trail"));
+    disc(0, 0, false, "", false);
+    disc(2, 2, true, "", false);
+    disc(1, 1, false, "is-cut", false);
+    disc(2, 0, true, "", true);
+    return s;
+  }
+
+  function buildCheckers() {
+    var card = el("section", "tgm-card tgm-checkers");
+    card.setAttribute("aria-labelledby", "tgm-t-checkers");
+    var art = el("div", "tgm-art tgm-chess-art tgm-checkers-art");
+    art.appendChild(checkersArt());
+    var cap = el("div", "tgm-cap");
+    var h = el("h2", "tgm-name", T.checkers);
+    h.id = "tgm-t-checkers";
+    cap.appendChild(h);
+    cap.appendChild(el("p", "tgm-desc", T.checkersLead));
+    art.appendChild(cap);
+    card.appendChild(art);
+    var bodyEl = el("div", "tgm-body tgm-mafia-body");
+    var p = el("p", "tgm-mafia-how");
+    var ico = el("span", "tgm-mafia-ico");
+    ico.setAttribute("aria-hidden", "true");
+    ico.appendChild(svgIcon(ICONS.chat));
+    p.appendChild(ico);
+    var line = el("span", "tgm-mafia-text");
+    line.appendChild(document.createTextNode(T.checkersDesc + " "));
+    var word = el("span", "tgm-word");
+    word.appendChild(el("span", "tgm-q", "«"));
+    word.appendChild(document.createTextNode(T.checkersWord));
+    word.appendChild(el("span", "tgm-q", "»"));
+    line.appendChild(word);
+    p.appendChild(line);
+    bodyEl.appendChild(p);
+    card.appendChild(bodyEl);
+    return card;
+  }
+
   function buildMafia() {
     var card = el("section", "tgm-card tgm-mafia");
     card.setAttribute("aria-labelledby", "tgm-t-mafia");
@@ -1468,6 +1546,7 @@
     col.appendChild(buildGame("snake"));
     col.appendChild(buildGame("blocks"));
     col.appendChild(buildChess());
+    col.appendChild(buildCheckers());
     col.appendChild(buildMafia());
     col.appendChild(buildSea());
     root.appendChild(col);
