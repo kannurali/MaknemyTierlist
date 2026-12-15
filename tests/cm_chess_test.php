@@ -530,4 +530,132 @@ test('pre-move 960: рокировка королём на g переводит�
     assert_eq(['e8h8', 'O-O'], [$g['moves'][7], $g['san'][7]]);
 });
 
+// Туман войны: U7 белыми (жребий 0), Петя (20) чёрными, 99 — зритель.
+function chs_view(PDO $pdo, int $id, int $uid, int $ms = CHS_T0): array {
+    return cm_chess_view($pdo, cm_chess_get($pdo, $id), $uid, $ms);
+}
+
+test('туман: вызов — «туман», «туман войны», «fog», вместе с 960, цветом и минутами', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    cm_do(cm_ctx_for($pdo, $log, 7), 'шахматы туман @petya');
+    assert_eq(2010, cm_offer_get($pdo, 1)['ref_id']);
+    assert_eq('♟ Петя, U7 вызывает вас на партию в шахматы «туман войны» — по 10 мин на каждого! Видно только те поля, куда бьют ваши фигуры, шаха нет — побеждает тот, кто возьмёт короля.',
+        cm_last_text($log));
+    cm_do(cm_ctx_for($pdo, $log, 7), 'шахматы туман войны белыми 5 @petya');
+    assert_eq(2105, cm_offer_get($pdo, 2)['ref_id']);
+    cm_do(cm_ctx_for($pdo, $log, 7, '', ['reply_to_message' => cm_gmsg(20, 'го')]), 'Шахматы 960 Туман 3');
+    assert_eq(3003, cm_offer_get($pdo, 3)['ref_id'], 'ответом, с 960');
+    cm_do(cm_ctx_for($pdo, $log, 7), 'шахматы fog @petya');
+    assert_eq(2010, cm_offer_get($pdo, 4)['ref_id']);
+    cm_do(cm_ctx_for($pdo, $log, 7), 'шахматы туман');
+    assert_eq(cm_t('need_target'), cm_last_text($log));
+    foreach (['шахматы туман @petya' => true, 'шахматы туман войны 960 белыми 5 минут @petya' => true,
+              'шахматы туман сегодня' => false, 'шахматы туманные' => false] as $text => $want) {
+        assert_eq($want, cm_bare_ok(cm_ctx_for($pdo, $log, 7, $text), cm_parse($text, CM_BOT)), $text);
+    }
+});
+
+test('туман: без миграции — «не настроено», обычные шахматы идут', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $sql = (string)$pdo->query("SELECT sql FROM sqlite_master WHERE name = 'cm_chess'")->fetchColumn();
+    $pdo->exec('DROP TABLE cm_chess');
+    $pdo->exec(preg_replace('/,\s*fog INTEGER NOT NULL DEFAULT 0/', '', $sql));
+    assert_eq(false, cm_chess_fog_ready($pdo));
+    cm_do(cm_ctx_for($pdo, $log, 7), 'шахматы туман @petya');
+    assert_eq(cm_t('not_ready2'), cm_last_text($log));
+    $id = chs_start($pdo, $log);
+    $g = cm_chess_get($pdo, $id);
+    assert_eq([false, null, null], [$g['fog'], chs_view($pdo, $id, 7)['seen'], chs_view($pdo, $id, 7)['caps']]);
+});
+
+test('туман: «Принять» — партия с fog, в сообщении «туман войны»; игрок видит свою половину, зритель — ничего', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log, 'шахматы туман @petya');
+    $g = cm_chess_get($pdo, $id);
+    assert_eq([true, CHESS_START, 7], [$g['fog'], $g['fen'], $g['white_id']]);
+    assert_eq("♟ Шахматы · туман войны · по 10 мин\n⚪ Белые — U7\n⚫ Чёрные — Петя\n\nПервый ход за белыми — U7. Откройте доску: на первый ход 3 минуты.",
+        chs_last_edit($log)['text']);
+    $w = chs_view($pdo, $id, 7);
+    assert_eq([true, '8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1', 32, 20, null],
+        [$w['fog'], $w['fen'], count($w['seen']), count($w['legal']), $w['check']]);
+    assert_eq(['w' => [], 'b' => []], $w['caps']);
+    $b = chs_view($pdo, $id, 20);
+    assert_eq(['rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', []], [$b['fen'], $b['legal']]);
+    $s = chs_view($pdo, $id, 99);
+    assert_eq(['8/8/8/8/8/8/8/8 w - - 0 1', [], null], [$s['fen'], $s['seen'], $s['me']]);
+});
+
+test('туман: чужие ходы — «?», взятие — «?x<поле>», зритель видит только «?»', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log, 'шахматы туман @petya');
+    chs_moves($pdo, $id, ['e2e4', 'd7d5', 'e4d5']);
+    $g = cm_chess_get($pdo, $id);
+    assert_eq(['e4', 'd5', 'exd5'], $g['san']);
+    $w = chs_view($pdo, $id, 7);
+    assert_eq([['e2e4', '?', 'e4d5'], ['e4', '?', 'exd5'], 'e4d5'], [$w['moves'], $w['san'], $w['last']]);
+    assert_eq(['w' => ['p'], 'b' => []], $w['caps']);
+    $b = chs_view($pdo, $id, 20);
+    assert_eq([['?', 'd7d5', '?'], ['?', 'd5', '?xd5'], null], [$b['moves'], $b['san'], $b['last']]);
+    assert_eq(true, in_array('d5', $b['seen'], true), 'чёрные видят, кто взял: d5 бьёт ферзь d8');
+    $s = chs_view($pdo, $id, 99);
+    assert_eq([['?', '?', '?'], ['?', '?', '?'], ['w' => [], 'b' => []]], [$s['moves'], $s['san'], $s['caps']]);
+    [$err] = chs_play($pdo, $id, 20, 'd8d5', CHS_T0 + 9000);
+    assert_eq('', $err);
+    assert_eq(['e2e4', '?', 'e4d5', '?'], chs_view($pdo, $id, 7)['moves']);
+    assert_eq('d8d5', chs_view($pdo, $id, 20)['last'], 'свой последний ход подсвечен');
+});
+
+test('туман: король под боем ходит, шаха нет, взятие короля — победа и всё открыто', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log, 'шахматы туман @petya');
+    $t = chs_moves($pdo, $id, ['e2e4', 'f7f6', 'd1h5']);
+    $g = cm_chess_get($pdo, $id);
+    assert_eq('Qh5', $g['san'][2], 'без «+»');
+    $b = chs_view($pdo, $id, 20, $t);
+    assert_eq([null, true], [$b['check'], in_array('a7a6', $b['legal'], true)], 'чёрные не знают о шахе и ходят чем хотят');
+    [$err, $g, $ended] = chs_play($pdo, $id, 20, 'a7a6', $t + 1000);
+    assert_eq(['', false], [$err, $ended]);
+    [$err, $g, $ended] = chs_play($pdo, $id, 7, 'h5e8', $t + 2000);
+    assert_eq(['', true, '1-0', 'king', 'Qxe8'], [$err, $ended, $g['result'], $g['reason'], $g['san'][4]]);
+    assert_eq("♟ Шахматы · туман войны · по 10 мин\n⚪ Белые — U7\n⚫ Чёрные — Петя\n\n♚ Король взят на 3-м ходу.\n"
+        . cm_t('game_won', ['name' => 'U7']), cm_plain(cm_chess_result_text($pdo, $g)));
+    $s = chs_view($pdo, $id, 99, $t + 3000);
+    assert_eq([$g['fen'], null, $g['moves'], $g['san'], 'w'], [$s['fen'], $s['seen'], $s['moves'], $s['san'], $s['winner']]);
+    assert_eq(['w' => ['k'], 'b' => []], $s['caps']);
+    assert_eq(['wins' => 1, 'losses' => 0, 'draws' => 0], cm_game_stat($pdo, CM_CHAT, 7, 'chess'));
+});
+
+test('туман: время вышло — проигрыш даже против голого короля', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log, 'шахматы туман @petya');
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    $pdo->exec("UPDATE cm_chess SET fen = '4k3/8/8/8/8/8/8/4K2R w - - 0 5' WHERE id = " . $id);
+    $g = cm_chess_get($pdo, $id);
+    $done = cm_chess_due($pdo, $g, $g['due_at'] + 1);
+    assert_eq(['0-1', 'time'], [$done['result'], $done['reason']], 'у чёрных один король, а победа их');
+});
+
+test('туман: pre-move — ход короля под бой из цепочки проходит', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log, 'шахматы туман @petya');
+    $t = chs_moves($pdo, $id, ['e2e4', 'f7f5', 'e4f5', 'e8f7']);
+    chs_pre($pdo, $id, 20, 'f7g6', $t + 100);
+    [$err, $g] = chs_play($pdo, $id, 7, 'd1g4', $t + 1000);
+    assert_eq(['', 'f7g6', 'Kg6', 'w'], [$err, $g['moves'][5], $g['san'][5], cm_chess_turn($g)], 'g6 бьют пешка f5 и ферзь g4');
+});
+
 run_tests();

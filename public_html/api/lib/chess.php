@@ -18,6 +18,14 @@
 // Король встаёт на g/c, ладья на f/d; между ними всё пусто, кроме самих
 // короля и ладьи; король не под шахом и не проходит через битое поле.
 // Обычная позиция — та же с x = false: старые партии читаются как раньше.
+//
+// Туман войны (просьба владельца 15.12.2026, как Fog of War на chess.com):
+// шаха и мата нет, побеждает тот, кто взял короля. Ходы — по правилам фигур
+// без проверки «свой король под боем» (chess_fog_legal): король может стоять
+// под боем и не знать об этом. Рокировка — только пустые поля между королём
+// и ладьёй, битые поля не мешают: о них игрок не знает. Игрок видит свои
+// фигуры, поля, которые они бьют, и поля, куда они могут пойти
+// (chess_fog_seen); остальное скрыто.
 
 const CHESS_START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const CHESS960_KNIGHTS = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]];
@@ -55,8 +63,9 @@ function chess_step(int $sq, int $df, int $dr): int {
 }
 
 // $c960 — читать права как X-FEN: KQkq — крайняя ладья со своей стороны от
-// короля. Буквы вертикалей (HAha) включают 960 и без него.
-function chess_from_fen(string $fen, bool $c960 = false): ?array {
+// короля. Буквы вертикалей (HAha) включают 960 и без него. $fog — короля
+// может не быть: в тумане партия кончается его взятием.
+function chess_from_fen(string $fen, bool $c960 = false, bool $fog = false): ?array {
     $p = preg_split('/\s+/', trim($fen));
     if (count($p) !== 6) { return null; }
     $rows = explode('/', $p[0]);
@@ -84,7 +93,8 @@ function chess_from_fen(string $fen, bool $c960 = false): ?array {
     $ep = $p[3] === '-' ? -1 : chess_sq($p[3]);
     if ($p[3] !== '-' && $ep < 0) { return null; }
     if (!ctype_digit($p[4]) || !ctype_digit($p[5])) { return null; }
-    if (count(array_keys($b, 'K', true)) !== 1 || count(array_keys($b, 'k', true)) !== 1) { return null; }
+    $kings = [count(array_keys($b, 'K', true)), count(array_keys($b, 'k', true))];
+    if ($fog ? max($kings) > 1 || array_sum($kings) < 1 : $kings !== [1, 1]) { return null; }
     $c = $p[2] === '-' ? '' : $p[2];
     if ($x) {
         $c = chess_x_rights($b, $c);
@@ -257,7 +267,8 @@ function chess_in_check(array $p, ?string $c = null): bool {
 }
 
 // Ходы по правилам фигур без проверки «свой король под боем»: [откуда, куда, превращение].
-function chess_pseudo(array $p): array {
+// $fog — рокировка без проверки битых полей (туман войны).
+function chess_pseudo(array $p, bool $fog = false): array {
     $b = $p['b'];
     $c = $p['t'];
     $out = [];
@@ -308,7 +319,7 @@ function chess_pseudo(array $p): array {
             }
         }
     }
-    chess_push_castles($out, $p);
+    chess_push_castles($out, $p, $fog);
     return $out;
 }
 
@@ -325,8 +336,8 @@ function chess_push_pawn(array &$out, int $from, int $to, bool $promo): void {
 // короля и ладьи; король не под шахом и не проходит и не встаёт на битое
 // поле (битость — без короля и этой ладьи на доске). В обычных шахматах это
 // те же правила при короле на e1 и ладьях в углах; ход там — король на два
-// поля, в 960 — король на свою ладью.
-function chess_push_castles(array &$out, array $p): void {
+// поля, в 960 — король на свою ладью. $fog — битые поля не проверяются.
+function chess_push_castles(array &$out, array $p, bool $fog = false): void {
     $b = $p['b'];
     $c = $p['t'];
     $w = $c === 'w';
@@ -348,7 +359,7 @@ function chess_push_castles(array &$out, array $p): void {
         $bare = $b;
         $bare[$k] = '';
         $bare[$r] = '';
-        for ($s = min($k, $kTo), $hi = max($k, $kTo); $ok && $s <= $hi; $s++) {
+        for ($s = min($k, $kTo), $hi = max($k, $kTo); $ok && !$fog && $s <= $hi; $s++) {
             if (chess_attacked($bare, $s, $them)) { $ok = false; }
         }
         if ($ok) { $out[] = [$k, $x ? $r : $kTo, '']; }
@@ -426,8 +437,9 @@ function chess_move(array $p, string $uci): ?array {
 }
 
 // Запись хода для людей (SAN): e4, Nf3, exd5, O-O, e8=Q, Qxf7#.
-function chess_san(array $p, string $uci): string {
-    $legal = chess_legal($p);
+// $fog — ходы тумана войны, без «+» и «#»: шаха там не объявляют.
+function chess_san(array $p, string $uci, bool $fog = false): string {
+    $legal = $fog ? chess_fog_legal($p) : chess_legal($p);
     $m = $legal[$uci] ?? null;
     if ($m === null) { return $uci; }
     [$from, $to, $promo] = $m;
@@ -460,7 +472,7 @@ function chess_san(array $p, string $uci): string {
         $s .= ($capture ? 'x' : '') . chess_sq_name($to) . ($promo !== '' ? '=' . strtoupper($promo) : '');
     }
     $n = chess_make($p, $from, $to, $promo);
-    if (chess_in_check($n)) { $s .= chess_legal($n) ? '+' : '#'; }
+    if (!$fog && chess_in_check($n)) { $s .= chess_legal($n) ? '+' : '#'; }
     return $s;
 }
 
@@ -538,6 +550,116 @@ function chess_keys(array $moves, string $start = CHESS_START): array {
         $keys[] = chess_key($p);
     }
     return $keys;
+}
+
+// --------------------------------------------------------------------------
+//  Туман войны
+// --------------------------------------------------------------------------
+
+// Ходы тумана: все ходы по правилам фигур, взятие короля тоже; рокировка —
+// без проверки битых полей. [uci => [откуда, куда, превращение]].
+function chess_fog_legal(array $p): array {
+    $out = [];
+    if (chess_king_sq($p['b'], $p['t']) < 0) { return $out; }
+    foreach (chess_pseudo($p, true) as $m) { $out[chess_uci($m)] = $m; }
+    return $out;
+}
+
+// Что видит сторона $side: свои фигуры, поля, которые они бьют (луч — до
+// первой фигуры включительно), и поля, куда они могут пойти (ходы пешек
+// вперёд, рокировка, взятие на проходе — с полем самой пешки). [клетка => bool].
+function chess_fog_seen(array $p, string $side): array {
+    $b = $p['b'];
+    $seen = array_fill(0, 64, false);
+    $q = $p;
+    $q['t'] = $side;
+    if ($p['t'] !== $side) { $q['ep'] = -1; }
+    if (chess_king_sq($b, $side) >= 0) {
+        foreach (chess_pseudo($q, true) as [$from, $to]) {
+            $seen[$to] = true;
+            if ($to === $q['ep'] && strtolower($b[$from]) === 'p' && $from % 8 !== $to % 8) {
+                $seen[$to + ($side === 'w' ? -8 : 8)] = true;
+            }
+        }
+    }
+    for ($sq = 0; $sq < 64; $sq++) {
+        $pc = $b[$sq];
+        if ($pc === '' || chess_color($pc) !== $side) { continue; }
+        $seen[$sq] = true;
+        $kind = strtolower($pc);
+        if ($kind === 'p') {
+            foreach ([-1, 1] as $df) {
+                $s = chess_step($sq, $df, $side === 'w' ? 1 : -1);
+                if ($s >= 0) { $seen[$s] = true; }
+            }
+            continue;
+        }
+        if ($kind === 'n' || $kind === 'k') {
+            foreach ($kind === 'n' ? CHESS_KNIGHT : CHESS_KING as [$df, $dr]) {
+                $s = chess_step($sq, $df, $dr);
+                if ($s >= 0) { $seen[$s] = true; }
+            }
+            continue;
+        }
+        $dirs = $kind === 'b' ? CHESS_DIAG : ($kind === 'r' ? CHESS_ORTH : array_merge(CHESS_DIAG, CHESS_ORTH));
+        foreach ($dirs as [$df, $dr]) {
+            $s = chess_step($sq, $df, $dr);
+            while ($s >= 0) {
+                $seen[$s] = true;
+                if ($b[$s] !== '') { break; }
+                $s = chess_step($s, $df, $dr);
+            }
+        }
+    }
+    return $seen;
+}
+
+// FEN глазами стороны $side: чужие фигуры только на видимых полях, права
+// рокировки только свои, без взятия на проходе и счётчика 50 ходов — они
+// выдают ходы соперника.
+function chess_fog_fen(array $p, string $side, array $seen): string {
+    $b = $p['b'];
+    for ($sq = 0; $sq < 64; $sq++) {
+        if (!$seen[$sq]) { $b[$sq] = ''; }
+    }
+    $c = '';
+    foreach ($p['c'] === '' ? [] : str_split($p['c']) as $ch) {
+        if (chess_color($ch) === $side) { $c .= $ch; }
+    }
+    return chess_placement($b) . ' ' . $p['t'] . ' ' . ($c === '' ? '-' : $c) . ' - 0 ' . $p['f'];
+}
+
+// Итог позиции тумана после хода: 'king' — король стороны, чей ход, взят;
+// 'stalemate' — ходить нечем; 'fifty'; '' — партия идёт. Повторения и
+// «нечем ставить мат» нет: игроки позиции не видят, а взять короля может
+// и голый король.
+function chess_fog_outcome(array $p): string {
+    if (chess_king_sq($p['b'], $p['t']) < 0) { return 'king'; }
+    if (!chess_fog_legal($p)) { return 'stalemate'; }
+    return $p['h'] >= 100 ? 'fifty' : '';
+}
+
+// Взятые фигуры по ходам партии: w — что взяли белые (буквы чёрных), b — что
+// взяли чёрные. Это знают оба игрока и в тумане: свою пропажу видно, а бьют
+// только туда, куда видно.
+function chess_captures(array $moves, string $start = CHESS_START): array {
+    $p = chess_from_fen($start) ?? chess_from_fen(CHESS_START);
+    $out = ['w' => [], 'b' => []];
+    foreach ($moves as $uci) {
+        $uci = (string)$uci;
+        $from = chess_sq(substr($uci, 0, 2));
+        $to = chess_sq(substr($uci, 2, 2));
+        if ($from < 0 || $to < 0 || $p['b'][$from] === '') { break; }
+        $pc = $p['b'][$from];
+        $side = chess_color($pc);
+        $hit = chess_is_castle($p, $from, $to) ? '' : $p['b'][$to];
+        if ($hit === '' && strtolower($pc) === 'p' && $to === $p['ep'] && $from % 8 !== $to % 8) {
+            $hit = $side === 'w' ? 'p' : 'P';
+        }
+        if ($hit !== '') { $out[$side][] = $hit; }
+        $p = chess_make($p, $from, $to, (string)substr($uci, 4, 1));
+    }
+    return $out;
 }
 
 // Перебор ходов на глубину $depth — сверка генератора с известными числами.

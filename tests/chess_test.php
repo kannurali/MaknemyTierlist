@@ -252,4 +252,104 @@ test('960: партия по ходам с начала 960, повторени�
     assert_eq(null, chess_replay(['d1e3']), 'с обычного начала этого хода нет');
 });
 
+// Туман войны: шаха нет, король ходит под бой, рокировка через битые поля,
+// побеждает взявший короля.
+function ch_fog(string $fen): array {
+    $p = chess_from_fen($fen, false, true);
+    if ($p === null) { throw new RuntimeException('плохой FEN: ' . $fen); }
+    return $p;
+}
+
+function chess_move_fog(array $p, string $uci): array {
+    $m = chess_fog_legal($p)[$uci] ?? null;
+    if ($m === null) { throw new RuntimeException('в тумане так не пойти: ' . $uci); }
+    return chess_make($p, $m[0], $m[1], $m[2]);
+}
+
+function ch_seen(array $p, string $side): array {
+    $out = [];
+    foreach (chess_fog_seen($p, $side) as $sq => $v) {
+        if ($v) { $out[] = chess_sq_name($sq); }
+    }
+    return $out;
+}
+
+test('туман: король ходит под бой, под шахом можно ходить чем угодно', function () {
+    $p = ch_fog('4r1k1/8/8/8/8/8/P7/4K3 w - - 0 1');
+    $fog = chess_fog_legal($p);
+    $std = chess_legal($p);
+    assert_eq([true, false], [isset($fog['e1e2']), isset($std['e1e2'])], 'на e2 бьёт ладья');
+    assert_eq([true, false], [isset($fog['a2a3']), isset($std['a2a3'])], 'шах не объявлен — пешка ходит');
+    assert_eq(count(chess_pseudo($p)), count($fog));
+});
+
+test('туман: рокировка через битое поле и из-под шаха', function () {
+    $p = ch_fog('4kr2/8/8/8/8/8/8/R3K2R w KQ - 0 1');
+    assert_eq([true, false], [isset(chess_fog_legal($p)['e1g1']), isset(chess_legal($p)['e1g1'])], 'f1 под боем ладьи f8');
+    $chk = ch_fog('4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1');
+    assert_eq([true, true], [isset(chess_fog_legal($chk)['e1g1']), isset(chess_fog_legal($chk)['e1c1'])]);
+    assert_eq(true, isset(chess_fog_legal(ch_fog('4k3/8/8/8/8/8/8/R3K1NR w KQ - 0 1'))['e1c1']));
+    assert_eq(false, isset(chess_fog_legal(ch_fog('4k3/8/8/8/8/8/8/R3K1NR w KQ - 0 1'))['e1g1']), 'занятое поле мешает');
+});
+
+test('туман: взятие короля — конец партии, без короля позиция читается', function () {
+    $p = ch_fog('4k3/8/8/8/8/8/8/4K2R w - - 0 1');
+    $n = chess_move_fog($p, 'h1h8');
+    assert_eq('', chess_fog_outcome($n), 'шах не мат: у чёрных есть ходы');
+    assert_eq([true, false], [isset(chess_fog_legal($n)['e8f8']), isset(chess_legal($n)['e8f8'])], 'король не знает о шахе');
+    $k = chess_move_fog(ch_fog('3k3R/8/8/8/8/8/8/4K3 w - - 0 1'), 'h8d8');
+    assert_eq(['king', [], '3R4/8/8/8/8/8/8/4K3 b - - 0 1'], [chess_fog_outcome($k), chess_fog_legal($k), chess_to_fen($k)]);
+    assert_eq(true, ch_fog('3R4/8/8/8/8/8/8/4K3 b - - 0 1') !== null);
+    assert_eq(null, chess_from_fen('3R4/8/8/8/8/8/8/4K3 b - - 0 1'), 'в обычных шахматах — нет');
+    assert_eq(null, chess_from_fen('8/8/8/8/8/8/8/8 w - - 0 1', false, true), 'без обоих королей — нет');
+    assert_eq('fifty', chess_fog_outcome(ch_fog('4k3/8/8/8/8/8/8/4K2R b - - 100 80')));
+    assert_eq('', chess_fog_outcome(ch_fog('4k3/8/8/8/8/8/8/4K2R b - - 99 80')));
+    assert_eq('', chess_fog_outcome(ch_fog('7k/8/8/8/8/8/5Q2/7K b - - 0 1')), 'в обычных шахматах пат, в тумане король ходит под бой');
+});
+
+test('туман: запись ходов без «+» и «#»', function () {
+    $mate = ch_pos('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1');
+    assert_eq(['Ra8#', 'Ra8'], [chess_san($mate, 'a1a8'), chess_san($mate, 'a1a8', true)]);
+    $p = ch_fog('4k3/8/8/8/8/8/3r4/4K3 w - - 0 1');
+    assert_eq(['Kd1', 'Kxd2', 'e1d1'], [chess_san($p, 'e1d1', true), chess_san($p, 'e1d2', true), chess_san($p, 'e1d1')],
+        'король на битое поле — ход тумана, в обычных шахматах его нет');
+    assert_eq('O-O', chess_san(ch_fog('4k3/8/8/8/8/8/8/4K2R w K - 0 1'), 'e1g1', true));
+});
+
+test('туман: что видно с начала партии', function () {
+    $p = ch_pos(CHESS_START);
+    $w = ch_seen($p, 'w');
+    assert_eq(32, count($w));
+    assert_eq([true, true, false], [in_array('h4', $w, true), in_array('a3', $w, true), in_array('a5', $w, true)]);
+    assert_eq('8/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1', chess_fog_fen($p, 'w', chess_fog_seen($p, 'w')));
+    assert_eq('rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', chess_fog_fen($p, 'b', chess_fog_seen($p, 'b')));
+    assert_eq('8/8/8/8/8/8/8/8 w - - 0 1', chess_fog_fen($p, '', array_fill(0, 64, false)), 'зритель');
+});
+
+test('туман: луч до первой фигуры, пешка не видит вперёд за помехой', function () {
+    $r = ch_play(['e2e4', 'd7d5']);
+    $p = $r[0];
+    $w = chess_fog_seen($p, 'w');
+    assert_eq([true, false, true, true], [$w[chess_sq('d5')], $w[chess_sq('d8')], $w[chess_sq('a6')], $w[chess_sq('h5')]]);
+    assert_eq('8/8/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQ - 0 2', chess_fog_fen($p, 'w', $w));
+    $block = ch_fog('4k3/8/8/8/4p3/4P3/8/4K3 w - - 0 1');
+    assert_eq([false, true], [chess_fog_seen($block, 'w')[chess_sq('e4')], chess_fog_seen($block, 'w')[chess_sq('d4')]],
+        'пешка упёрлась — кто впереди, не видно; бьёт по диагонали — видно');
+});
+
+test('туман: взятие на проходе видно вместе с пешкой', function () {
+    $p = ch_fog('4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1');
+    $n = chess_move_fog($p, 'd7d5');
+    $w = chess_fog_seen($n, 'w');
+    assert_eq([true, true, true], [isset(chess_fog_legal($n)['e5d6']), $w[chess_sq('d6')], $w[chess_sq('d5')]]);
+    assert_eq(false, chess_fog_seen(chess_move_fog($n, 'e1e2'), 'w')[chess_sq('d5')], 'ход прошёл — поле пешки снова скрыто');
+});
+
+test('туман: взятые фигуры по ходам', function () {
+    assert_eq(['w' => ['p'], 'b' => ['P']], chess_captures(['e2e4', 'd7d5', 'e4d5', 'd8d5']));
+    assert_eq(['w' => ['p'], 'b' => []], chess_captures(['e2e4', 'a7a6', 'e4e5', 'd7d5', 'e5d6']), 'на проходе');
+    assert_eq(['w' => [], 'b' => []], chess_captures(['e1h1'], 'r3k2r/8/8/8/8/8/8/R3K2R w HAha - 0 1'), 'рокировка 960 на свою ладью — не взятие');
+    assert_eq(['w' => ['k'], 'b' => []], chess_captures(['h1h8', 'a7a6', 'h8e8'], '4k3/p7/8/8/8/8/8/4K2R w - - 0 1'), 'король взят');
+});
+
 run_tests();

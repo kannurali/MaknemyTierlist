@@ -36,6 +36,9 @@
   --hl-sel-l: #f5f682;
   --hl-sel-d: #b9ca43;
   --hint: rgba(0, 0, 0, .14);
+  --fog-l: #4b4844;
+  --fog-d: #3f3c38;
+  --fog-hint: rgba(255, 255, 255, .2);
 
   --b1: #81b64c;
   --b2: #4aa3df;
@@ -309,6 +312,25 @@ button { font: inherit; color: inherit; }
   background: rgba(255, 255, 255, .28);
   box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .9);
 }
+.tc.is-fog .tc-sq { transition: background-color .35s var(--out); }
+.tc-sq.is-fog {
+  background-color: var(--fog-l);
+  background-image:
+    radial-gradient(22% 16% at 16% 22%, rgba(255, 255, 255, .15), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(26% 18% at 64% 14%, rgba(255, 255, 255, .11), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(30% 20% at 42% 48%, rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(20% 24% at 88% 58%, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(28% 18% at 22% 80%, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(22% 16% at 70% 90%, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(18% 14% at 90% 30%, rgba(0, 0, 0, .12), rgba(0, 0, 0, 0) 100%),
+    radial-gradient(20% 16% at 8% 54%, rgba(0, 0, 0, .1), rgba(0, 0, 0, 0) 100%);
+  background-size: 800% 800%;
+  background-position: calc(var(--fc, 0) * 100% / 7) calc(var(--fr, 0) * 100% / 7);
+}
+.tc-sq.is-fog.is-d { background-color: var(--fog-d); }
+.tc-sq.is-fog .tc-co { color: rgba(255, 255, 255, .34); }
+.tc-sq.is-fog.is-to::after { background: radial-gradient(circle, var(--fog-hint) 0, var(--fog-hint) 17%, rgba(0, 0, 0, 0) 18.5%); }
+.tc-sq.is-fog.is-take::after { background: radial-gradient(circle, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 62%, var(--fog-hint) 64%); }
 .tc-sq:focus { outline: none; }
 .tc-sq:focus-visible {
   z-index: 1;
@@ -499,6 +521,10 @@ button { font: inherit; color: inherit; }
   line-height: 1;
   letter-spacing: .04em;
 }
+.tc-var.is-fog {
+  background: rgba(255, 255, 255, .1);
+  color: #dcdad6;
+}
 .tc-var[hidden] { display: none; }
 .tc-snd {
   flex: none;
@@ -629,6 +655,12 @@ button { font: inherit; color: inherit; }
   background: var(--tint);
   color: var(--link);
 }
+.tc-fogmv {
+  color: var(--mute);
+  letter-spacing: .06em;
+  opacity: .8;
+}
+.tc-mv.is-last .tc-fogmv { color: var(--link); opacity: 1; }
 .tc-fig {
   display: block;
   flex: none;

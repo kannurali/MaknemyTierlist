@@ -116,6 +116,12 @@
     picked: ", выбрано",
     c960: "960",
     c960Name: "Шахматы Фишера: расстановка 960",
+    fog: "Туман",
+    fogName: "Туман войны: видно только поля, куда бьют ваши фигуры",
+    fogNote: "Видны только поля, куда бьют ваши фигуры. Шаха нет — побеждает взявший короля",
+    fogWatch: "Туман войны — фигуры откроются после партии",
+    fogSq: ", в тумане",
+    fogMove: "ход в тумане",
     sndOn: "Выключить звук",
     sndOff: "Включить звук",
     penOn: "Выключить карандаш",
@@ -586,6 +592,31 @@
     return b;
   }
 
+  function capsOf(caps) {
+    var out = { caps: { w: [], b: [] }, diff: 0 };
+    var rank = ["k"].concat(ORDER);
+    ["w", "b"].forEach(function (s) {
+      var list = Array.isArray(caps[s]) ? caps[s].filter(function (c) { return typeof c === "string" && /^[kqrbnp]$/i.test(c); }) : [];
+      list.sort(function (a, b) { return rank.indexOf(a.toLowerCase()) - rank.indexOf(b.toLowerCase()); });
+      list.forEach(function (c) {
+        var t = c.toLowerCase();
+        out.caps[s].push(s === "w" ? t : t.toUpperCase());
+        out.diff += (s === "w" ? 1 : -1) * VAL[t];
+      });
+    });
+    return out;
+  }
+
+  function seenMap(s) {
+    if (!s.fog || !Array.isArray(s.seen)) { return null; }
+    var m = {};
+    s.seen.forEach(function (n) {
+      var i = idx(n);
+      if (i >= 0) { m[i] = true; }
+    });
+    return m;
+  }
+
   function material(board) {
     var cnt = { w: { q: 0, r: 0, b: 0, n: 0, p: 0, k: 0 }, b: { q: 0, r: 0, b: 0, n: 0, p: 0, k: 0 } };
     board.forEach(function (c) { if (c) { cnt[sideOf(c)][c.toLowerCase()]++; } });
@@ -930,6 +961,8 @@
         b.className = b._base;
         b.tabIndex = -1;
         b._i = i;
+        b.style.setProperty("--fc", col);
+        b.style.setProperty("--fr", row);
         if (row === 7) { b.appendChild(el("span", "tc-co is-f", FILES.charAt(f))); }
         if (col === 0) { b.appendChild(el("span", "tc-co is-r", String(rk))); }
         ui.board.appendChild(b);
@@ -1027,6 +1060,7 @@
       var cls = b._base;
       var lab = sqName(i);
       if (code) { lab += ", " + pieceLabel(code); }
+      if (view.seen && !view.seen[i]) { cls += " is-fog"; lab += T.fogSq; }
       if (i === lf || i === lt) { cls += " is-last"; }
       if (pq[i]) { cls += " is-pre"; lab += T.preSq; }
       if (i === sel) { cls += " is-sel"; lab += T.picked; }
@@ -1373,6 +1407,7 @@
       lastPair: lastPair(last, n ? sanSide(String(s.san[n - 1])) : ""),
       check: typeof s.check === "string" ? s.check : null,
       legal: s.status === "on" && me && me === s.turn ? legalMap(s.legal, board) : null,
+      seen: seenMap(s),
       frozen: false
     };
   }
@@ -1464,7 +1499,7 @@
       if (bar.letter.textContent !== letter) { bar.letter.textContent = letter; }
       bar.ava.style.backgroundColor = AVA[hash(nm) % AVA.length];
     }
-    var mat = material(view.board);
+    var mat = st.caps && typeof st.caps === "object" ? capsOf(st.caps) : material(view.board);
     var caps = mat.caps[side];
     var plus = side === "w" ? mat.diff : -mat.diff;
     var key = caps.join("") + "|" + plus;
@@ -1575,7 +1610,9 @@
         o.name = nameOf(win);
       }
       if (s.reason === "mate") { o.sub = "Мат"; }
-      else if (s.reason === "resign") {
+      else if (s.reason === "king") {
+        o.sub = me ? (me === win ? "Вы взяли короля" : "Ваш король взят") : (lose === "w" ? "Белый король взят" : "Чёрный король взят");
+      } else if (s.reason === "resign") {
         o.sub = me ? (me === win ? "Соперник сдался" : "Вы сдались") : (lose === "w" ? "Белые сдались" : "Чёрные сдались");
       } else if (s.reason === "time") {
         o.sub = me ? (me === win ? "У соперника вышло время" : "Ваше время вышло") : (lose === "w" ? "У белых вышло время" : "У чёрных вышло время");
@@ -1618,8 +1655,9 @@
       } else {
         text = turn === "w" ? T.wTurn : T.bTurn;
       }
-      if (!me) { note = T.watch; }
+      if (!me) { note = s.fog ? T.fogWatch : T.watch; }
       else if (pre.q.length && !note) { note = T.preNote + pre.q.length + T.preHint; }
+      else if (s.fog && !note && sanCount(s) < 2) { note = T.fogNote; }
     }
     if (ui.status.textContent !== text) { ui.status.textContent = text; }
     ui.note.textContent = note;
@@ -1628,11 +1666,33 @@
     if (!me && s.status === "on") { ui.note.insertBefore(icon("eye"), ui.note.firstChild); }
     ui.dot.className = "tc-dot" + (turn ? " is-" + turn : "");
     ui.dot.hidden = !turn;
-    ui.variant.hidden = s.c960 !== true;
+    paintVariant(s);
+    root.classList.toggle("is-fog", s.fog === true && s.status === "on");
     ui.info.className = "tc-info " + mode;
   }
 
+  function paintVariant(s) {
+    var fog = s.fog === true, c960 = s.c960 === true;
+    var txt = fog ? (c960 ? T.c960 + " · " + T.fog : T.fog) : T.c960;
+    var name = fog ? (c960 ? T.c960Name + ". " + T.fogName : T.fogName) : T.c960Name;
+    ui.variant.hidden = !fog && !c960;
+    ui.variant.classList.toggle("is-fog", fog);
+    if (ui.variant.textContent !== txt) { ui.variant.textContent = txt; }
+    if (ui.variant.title !== name) {
+      ui.variant.title = name;
+      ui.variant.setAttribute("aria-label", name);
+    }
+  }
+
   function sanNode(san, side) {
+    if (san.charAt(0) === "?") {
+      var f = el("span", "tc-san is-fog");
+      f.appendChild(el("span", "tc-sr", (side === "w" ? "белые: " : "чёрные: ") + T.fogMove + (san.length > 1 ? ", взятие на " + san.slice(2) : "")));
+      var dots = el("span", "tc-fogmv", san.length > 1 ? "?×" + san.slice(2) : "? ? ?");
+      dots.setAttribute("aria-hidden", "true");
+      f.appendChild(dots);
+      return f;
+    }
     var n = el("span", "tc-san");
     var m = /^([KQRBN])(.*)$/.exec(san);
     var rest = san;
@@ -2279,6 +2339,7 @@
       lastPair: lastPair(uci.slice(0, 4), side),
       check: null,
       legal: null,
+      seen: view.seen,
       frozen: true,
       held: held
     };

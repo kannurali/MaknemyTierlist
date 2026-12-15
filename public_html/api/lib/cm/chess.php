@@ -38,11 +38,23 @@
 // Цепочка бывает только у стороны, которая ждёт. Колонка — миграция
 // 2026-12-07-cm-chess-premove.sql; пока её нет, view отдаёт pre = null, и
 // мини-приложение держит цепочку у себя и ходит ею само.
+//
+// Туман войны (просьба владельца 15.12.2026): «шахматы туман» (или «туман
+// войны», «fog»), можно вместе с цветом, минутами и 960. В приглашении —
+// две тысячи в ref_id (2105 — туман, зовущий белыми, 5 минут; 3005 — туман
+// и 960). У партии fog = 1 (миграция 2026-12-15-cm-chess-fog.sql); пока
+// колонки нет, «шахматы туман» отвечают «не настроено». Правила —
+// chess_fog_* в api/lib/chess.php: шаха нет, побеждает взявший короля
+// (reason 'king'), время вышло — проигрыш всегда. Игрок получает позицию
+// только в пределах видимого (cm_chess_view): ходы соперника — «?», а если
+// он что-то взял — «?x<поле>»; зрители до конца партии не видят ничего
+// (решение владельца: иначе подскажут игроку). После конца открыто всё.
 
 const CM_CHESS_DEFAULT = 10;
 const CM_CHESS_MAX     = 30;
 const CM_CHESS_FIRST   = 180;
 const CM_CHESS_960     = 1000;
+const CM_CHESS_FOG     = 2000;
 const CM_CHESS_PRE_MAX = 10;
 const CM_CHESS_PRE_MS  = 100;
 
@@ -64,9 +76,28 @@ function cm_chess960_ready(PDO $pdo): bool {
     }
 }
 
+function cm_chess_fog_ready(PDO $pdo): bool {
+    try {
+        $pdo->query('SELECT fog FROM cm_chess LIMIT 1');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 // FEN начала партии: своя расстановка у 960, обычная у остальных.
 function cm_chess_start(array $g): string {
     return $g['start_fen'] !== '' ? $g['start_fen'] : CHESS_START;
+}
+
+// Позиция партии; в тумане короля может уже не быть.
+function cm_chess_pos(array $g): ?array {
+    return chess_from_fen($g['fen'], false, $g['fog']);
+}
+
+// Разрешённые ходы по правилам партии.
+function cm_chess_legal(array $g, array $p): array {
+    return $g['fog'] ? chess_fog_legal($p) : chess_legal($p);
 }
 
 function cm_chess_get(PDO $pdo, int $id): ?array {
@@ -78,6 +109,7 @@ function cm_chess_get(PDO $pdo, int $id): ?array {
               'msg_id', 'rev', 'created_at'] as $k) { $r[$k] = (int)$r[$k]; }
     foreach (['fen', 'draw_by', 'status', 'result', 'reason'] as $k) { $r[$k] = (string)$r[$k]; }
     $r['start_fen'] = (string)($r['start_fen'] ?? '');
+    $r['fog'] = (int)($r['fog'] ?? 0) === 1;
     $r['pre_on'] = array_key_exists('premove', $r);
     $r['premove'] = (string)($r['premove'] ?? '');
     $r['moves'] = (string)$r['moves'] === '' ? [] : explode(' ', (string)$r['moves']);
@@ -159,8 +191,8 @@ function cm_chess_due(PDO $pdo, array $g, int $nowMs): ?array {
         $set = cm_chess_end_set($g, 'abort', 'abort', $nowMs);
     } else {
         $them = chess_other($turn);
-        $p = chess_from_fen($g['fen']);
-        $win = $p !== null && chess_can_mate($p['b'], $them);
+        $p = cm_chess_pos($g);
+        $win = $g['fog'] || ($p !== null && chess_can_mate($p['b'], $them));
         $set = cm_chess_end_set($g, $win ? ($them === 'w' ? '1-0' : '0-1') : '1/2', 'time', $nowMs);
         $set[$turn === 'w' ? 'white_ms' : 'black_ms'] = 0;
     }
@@ -181,7 +213,7 @@ function cm_chess_play(PDO $pdo, array $g, int $uid, string $uci, int $nowMs): a
     if ($done !== null) { return ['over', $done, true]; }
     if ($g['status'] !== 'on') { return ['over', $g, false]; }
     $me = cm_chess_side($g, $uid);
-    $p = chess_from_fen($g['fen']);
+    $p = cm_chess_pos($g);
     if ($me === '' || $p === null || $p['t'] !== $me) { return ['turn', $g, false]; }
     $q = cm_chess_pre($g);
     [$err, $g, $end] = cm_chess_step($pdo, $g, $p, $me, strtolower($uci), $nowMs, null,
@@ -197,9 +229,9 @@ function cm_chess_play(PDO $pdo, array $g, int $uid, string $uci, int $nowMs): a
  * новая цепочка pre-move (null — не трогать).
  */
 function cm_chess_step(PDO $pdo, array $g, array $p, string $me, string $uci, int $nowMs, ?int $spent, ?string $pre): array {
-    $legal = chess_legal($p);
+    $legal = cm_chess_legal($g, $p);
     if (!isset($legal[$uci])) { return ['illegal', $g, false]; }
-    $san = chess_san($p, $uci);
+    $san = chess_san($p, $uci, $g['fog']);
     $n = chess_make($p, $legal[$uci][0], $legal[$uci][1], $legal[$uci][2]);
     $moves = $g['moves'];
     $moves[] = $uci;
@@ -212,10 +244,10 @@ function cm_chess_step(PDO $pdo, array $g, array $p, string $me, string $uci, in
     if (count($g['moves']) >= 2) { $set[$mine] = max(1, $g[$mine] - ($spent ?? max(0, $nowMs - $g['turn_at']))); }
     $set['due_at'] = $nowMs + (count($moves) < 2 ? CM_CHESS_FIRST * 1000 : $g[$theirs]);
     if ($g['pre_on'] && $pre !== null) { $set['premove'] = $pre; }
-    $end = chess_outcome($n, chess_keys($moves, cm_chess_start($g)));
+    $end = $g['fog'] ? chess_fog_outcome($n) : chess_outcome($n, chess_keys($moves, cm_chess_start($g)));
     if ($end !== '') {
         $set['status'] = 'done';
-        $set['result'] = $end === 'mate' ? ($me === 'w' ? '1-0' : '0-1') : '1/2';
+        $set['result'] = ($end === 'mate' || $end === 'king') ? ($me === 'w' ? '1-0' : '0-1') : '1/2';
         $set['reason'] = $end;
         $set['due_at'] = 0;
         if ($g['pre_on']) { $set['premove'] = ''; }
@@ -234,10 +266,10 @@ function cm_chess_step(PDO $pdo, array $g, array $p, string $me, string $uci, in
 function cm_chess_pre_fire(PDO $pdo, array $g, int $nowMs, ?int $spent): array {
     if (!$g['pre_on'] || $g['status'] !== 'on') { return [$g, false]; }
     $q = cm_chess_pre($g);
-    $p = chess_from_fen($g['fen']);
+    $p = cm_chess_pos($g);
     if (!$q['moves'] || $p === null || $q['side'] !== $p['t']) { return [$g, false]; }
     $rest = cm_chess_pre_str($q['side'], array_slice($q['moves'], 1));
-    $uci = cm_chess_pre_uci($p, $q['moves'][0]);
+    $uci = cm_chess_pre_uci($p, $q['moves'][0], cm_chess_legal($g, $p));
     [$err, $n, $end] = cm_chess_step($pdo, $g, $p, $q['side'], $uci, $nowMs, $spent, $rest);
     if ($err === '') { return [$n, $end]; }
     if ($err === 'illegal' && cm_chess_save($pdo, $g, ['premove' => ''])) { $g = cm_chess_get($pdo, $g['id']) ?? $g; }
@@ -245,9 +277,8 @@ function cm_chess_pre_fire(PDO $pdo, array $g, int $nowMs, ?int $spent): array {
 }
 
 // Ход цепочки в UCI партии: рокировку в pre-move ставят и ходом короля на
-// g/c, а в 960 она пишется ходом на свою ладью.
-function cm_chess_pre_uci(array $p, string $uci): string {
-    $legal = chess_legal($p);
+// g/c, а в 960 она пишется ходом на свою ладью. $legal — ходы позиции.
+function cm_chess_pre_uci(array $p, string $uci, array $legal): string {
     if (isset($legal[$uci])) { return $uci; }
     $from = chess_sq(substr($uci, 0, 2));
     $to = chess_sq(substr($uci, 2, 2));
@@ -352,21 +383,49 @@ function cm_chess_person(PDO $pdo, int $id): array {
 // только тому, чей ход; зрителю (me = null) — пусто. Рокировка в 960 —
 // ход короля на свою ладью (e1h1), c960 — true. pre — своя цепочка
 // pre-move (UCI), соперник её не видит; null — pre-move на сервере не
-// включён.
+// включён. fog — партия в тумане; пока она идёт, seen — видимые игроку поля
+// (зрителю — пусто), fen — только они, moves / san — свои ходы, чужие «?»
+// (взятие — «?x<поле>»), caps — взятые фигуры; после конца seen = null и
+// всё открыто.
 function cm_chess_view(PDO $pdo, array $g, int $uid, int $nowMs): array {
-    $p = chess_from_fen($g['fen']) ?? chess_from_fen(cm_chess_start($g));
+    $p = cm_chess_pos($g) ?? chess_from_fen(cm_chess_start($g));
     $turn = $p['t'];
     $me = cm_chess_side($g, $uid);
     $on = $g['status'] === 'on';
     $plies = count($g['moves']);
     $c = cm_chess_clock($g, $nowMs);
     $result = $g['result'] !== '' ? $g['result'] : null;
+    $fen = $g['fen'];
+    $moves = $g['moves'];
+    $san = $g['san'];
+    $last = $plies > 0 ? $g['moves'][$plies - 1] : null;
+    $check = !$g['fog'] && chess_in_check($p) ? chess_sq_name(chess_king_sq($p['b'], $turn)) : null;
+    $seen = null;
+    if ($g['fog'] && $on) {
+        $vis = $me !== '' ? chess_fog_seen($p, $me) : array_fill(0, 64, false);
+        $fen = chess_fog_fen($p, $me, $vis);
+        $seen = [];
+        foreach ($vis as $sq => $v) {
+            if ($v) { $seen[] = chess_sq_name($sq); }
+        }
+        foreach ($moves as $i => $m) {
+            if ($me !== '' && ($i % 2 === 0) === ($me === 'w')) { continue; }
+            $moves[$i] = '?';
+            $hit = $me !== '' && preg_match('/x([a-h][1-8])/', (string)($san[$i] ?? ''), $x) === 1;
+            $san[$i] = $hit ? '?x' . $x[1] : '?';
+        }
+        if ($last !== null && $moves[$plies - 1] === '?') { $last = null; }
+    }
+    if ($g['fog']) {
+        $caps = ($on && $me === '') ? ['w' => [], 'b' => []] : chess_captures($g['moves'], cm_chess_start($g));
+    }
     return [
         'ok' => true, 'id' => $g['id'], 'rev' => $g['rev'], 'now' => $nowMs,
-        'c960' => $g['start_fen'] !== '', 'fen' => $g['fen'], 'turn' => $turn, 'moves' => $g['moves'], 'san' => $g['san'],
-        'last' => $plies > 0 ? $g['moves'][$plies - 1] : null,
-        'check' => chess_in_check($p) ? chess_sq_name(chess_king_sq($p['b'], $turn)) : null,
-        'legal' => ($on && $me === $turn) ? array_keys(chess_legal($p)) : [],
+        'c960' => $g['start_fen'] !== '', 'fog' => $g['fog'], 'seen' => $seen, 'caps' => $caps ?? null,
+        'fen' => $fen, 'turn' => $turn, 'moves' => $moves, 'san' => $san,
+        'last' => $last,
+        'check' => $check,
+        'legal' => ($on && $me === $turn) ? array_keys(cm_chess_legal($g, $p)) : [],
         'me' => $me === '' ? null : $me,
         'white' => cm_chess_person($pdo, $g['white_id']),
         'black' => cm_chess_person($pdo, $g['black_id']),
@@ -391,9 +450,15 @@ function cm_chess_buttons(string $bot, int $id, bool $done = false): array {
     return [[['text' => cm_t($done ? 'chess_btn_view' : 'chess_btn_open'), 'url' => cm_chess_link($bot, $id)]]];
 }
 
+// Ключ текста по виду партии: chess_head, chess_head960, chess_head_fog,
+// chess_head960_fog (так же у приглашения).
+function cm_chess_kind_key(string $base, bool $c960, bool $fog): string {
+    return $base . ($c960 ? '960' : '') . ($fog ? '_fog' : '');
+}
+
 function cm_chess_head(PDO $pdo, array $g): string {
-    return cm_t($g['start_fen'] !== '' ? 'chess_head960' : 'chess_head', ['min' => intdiv($g['base_ms'], 60000), 'w' => cm_user_who($pdo, $g['white_id']),
-        'b' => cm_user_who($pdo, $g['black_id'])]);
+    return cm_t(cm_chess_kind_key('chess_head', $g['start_fen'] !== '', $g['fog']), ['min' => intdiv($g['base_ms'], 60000),
+        'w' => cm_user_who($pdo, $g['white_id']), 'b' => cm_user_who($pdo, $g['black_id'])]);
 }
 
 function cm_chess_start_text(PDO $pdo, array $g): string {
@@ -411,8 +476,8 @@ function cm_chess_result_text(PDO $pdo, array $g): string {
         $line = cm_t($winner !== 0 ? 'chess_end_time' : 'chess_end_time_draw', ['name' => cm_user_who($pdo, $flag)]);
     } elseif ($reason === 'resign') {
         $line = cm_t('chess_end_resign', ['name' => cm_user_who($pdo, $loser)]);
-    } elseif ($reason === 'mate') {
-        $line = cm_t('chess_end_mate', ['n' => intdiv(count($g['moves']) + 1, 2)]);
+    } elseif ($reason === 'mate' || $reason === 'king') {
+        $line = cm_t('chess_end_' . $reason, ['n' => intdiv(count($g['moves']) + 1, 2)]);
     } else {
         $line = cm_t('chess_end_' . (in_array($reason, ['stalemate', 'material', 'fifty', 'repeat', 'agreed'], true) ? $reason : 'abort'));
     }
@@ -453,6 +518,7 @@ function cm_chess_tick(PDO $pdo, array $cfg, callable $send, int $now): int {
 // порядке (просьба владельца 15.11.2026); без цвета — жребий. Цвет едет в
 // ref_id приглашения сотнями: 5 — жребий, 105 — зовущий белыми, 205 — чёрными.
 // «шахматы 960» / «шахматы фишер» — шахматы Фишера, +1000 к ref_id.
+// «шахматы туман» / «туман войны» / «fog» — туман войны, +2000.
 // «шахматы» без цели — лучшие игроки.
 function cm_cmd_chess(array $ctx, array $cmd): void {
     if (!cm_need3($ctx)) { return; }
@@ -465,6 +531,11 @@ function cm_cmd_chess(array $ctx, array $cmd): void {
     $min = 0;
     $side = 0;
     $c960 = false;
+    $fog = false;
+    if (preg_match('~(?:^|\s)(?:туман(?:\s+войны)?|fog)(?=\s|$)~iu', $args, $f, PREG_OFFSET_CAPTURE)) {
+        $fog = true;
+        $args = trim(substr_replace($args, ' ', $f[0][1], strlen($f[0][0])));
+    }
     if (preg_match('~(?:^|\s)(?:960|фишера?)(?=\s|$)~iu', $args, $v, PREG_OFFSET_CAPTURE)) {
         $c960 = true;
         $args = trim(substr_replace($args, ' ', $v[0][1], strlen($v[0][0])));
@@ -482,7 +553,7 @@ function cm_cmd_chess(array $ctx, array $cmd): void {
     if ($t === null) {
         if ($why === 'unknown') {
             cm_reply($ctx, cm_t('target_unknown'));
-        } elseif ($min > 0 || $side > 0 || $c960 || trim($args) !== '') {
+        } elseif ($min > 0 || $side > 0 || $c960 || $fog || trim($args) !== '') {
             cm_reply($ctx, cm_t('need_target'));
         } else {
             cm_game_top($ctx, 'chess', 'chess_top_head', 'chess_top_empty', true);
@@ -501,27 +572,30 @@ function cm_cmd_chess(array $ctx, array $cmd): void {
         cm_reply($ctx, cm_t('target_self'));
         return;
     }
-    if ($c960 && !cm_chess960_ready($pdo)) {
+    if (($c960 && !cm_chess960_ready($pdo)) || ($fog && !cm_chess_fog_ready($pdo))) {
         cm_reply($ctx, cm_t('not_ready2'));
         return;
     }
     $min = $min > 0 ? $min : CM_CHESS_DEFAULT;
     $from = is_array($ctx['msg']['from'] ?? null) ? $ctx['msg']['from'] : [];
-    $text = cm_t($c960 ? 'chess_offer960' : 'chess_offer', ['to' => $t['who'], 'from' => cm_who_from($from), 'min' => $min]);
+    $text = cm_t(cm_chess_kind_key('chess_offer', $c960, $fog), ['to' => $t['who'], 'from' => cm_who_from($from), 'min' => $min]);
     if ($side > 0) { $text .= ' ' . cm_t($side === 1 ? 'chess_offer_w' : 'chess_offer_b', ['from' => cm_who_from($from)]); }
-    cm_offer_send($ctx, 'chess', (int)$t['id'], ($c960 ? CM_CHESS_960 : 0) + $side * 100 + $min, $text);
+    cm_offer_send($ctx, 'chess', (int)$t['id'], ($fog ? CM_CHESS_FOG : 0) + ($c960 ? CM_CHESS_960 : 0) + $side * 100 + $min, $text);
 }
 
 // «Принять»: цвет из приглашения или жребий, у 960 — жребий расстановки из
 // 960 (после жребия цвета), партия, в сообщении — кто чем играет и кнопка
-// доски. Обычная партия пишется без start_fen: работает и до миграции 960.
+// доски. Обычная партия пишется без start_fen и fog: работает и до миграций
+// 960 и тумана.
 function cm_offer_yes_chess(array $ctx, array $o): string {
     $pdo = $ctx['pdo'];
     if (!cm_chess_ready($pdo)) { return 'not_ready2'; }
     if (!preg_match('/^[A-Za-z0-9_]{3,64}\z/', (string)$ctx['bot'])) { return 'chess_no_bot'; }
     $ref = (int)$o['ref_id'];
+    $fog = $ref >= CM_CHESS_FOG;
+    $ref %= CM_CHESS_FOG;
     $c960 = $ref >= CM_CHESS_960;
-    if ($c960 && !cm_chess960_ready($pdo)) { return 'not_ready2'; }
+    if (($c960 && !cm_chess960_ready($pdo)) || ($fog && !cm_chess_fog_ready($pdo))) { return 'not_ready2'; }
     $ref %= CM_CHESS_960;
     $side = intdiv($ref, 100);
     $min = $ref % 100;
@@ -531,8 +605,8 @@ function cm_offer_yes_chess(array $ctx, array $o): string {
     $ms = (int)$ctx['now'] * 1000;
     $base = $min * 60000;
     $pdo->prepare("INSERT INTO cm_chess (chat_id, white_id, black_id, base_ms, white_ms, black_ms, fen, moves, san,
-                   turn_at, due_at, draw_by, msg_id, status, result, reason, rev, created_at" . ($c960 ? ', start_fen' : '') . ")
-                   VALUES (:c, :w, :b, :b1, :b2, :b3, :fen, '', '', :t, :due, '', :m, 'on', '', '', 0, :n" . ($c960 ? ', :fen0' : '') . ")")
+                   turn_at, due_at, draw_by, msg_id, status, result, reason, rev, created_at" . ($c960 ? ', start_fen' : '') . ($fog ? ', fog' : '') . ")
+                   VALUES (:c, :w, :b, :b1, :b2, :b3, :fen, '', '', :t, :due, '', :m, 'on', '', '', 0, :n" . ($c960 ? ', :fen0' : '') . ($fog ? ', 1' : '') . ")")
         ->execute([':c' => $o['chat_id'], ':w' => $fromWhite ? $o['from_id'] : $o['to_id'], ':b' => $fromWhite ? $o['to_id'] : $o['from_id'],
                    ':b1' => $base, ':b2' => $base, ':b3' => $base, ':fen' => $fen, ':t' => $ms, ':due' => $ms + CM_CHESS_FIRST * 1000,
                    ':m' => $o['msg_id'], ':n' => (int)$ctx['now']] + ($c960 ? [':fen0' => $fen] : []));
