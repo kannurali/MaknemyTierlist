@@ -46,8 +46,8 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title><?= $tgBot ? 'Шахматы со Stockfish' : 'Шахматы' ?> — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-chess.css?v=6" />
-<script src="js/tg-chess.js?v=8" defer></script>
+<link rel="stylesheet" href="css/tg-chess.css?v=7" />
+<script src="js/tg-chess.js?v=9" defer></script>
 <?php elseif ($tgCheckers): ?>
 <title>Шашки — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
