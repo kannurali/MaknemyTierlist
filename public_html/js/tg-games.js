@@ -81,6 +81,10 @@
     seaLead: "2 игрока, поле 10\u00d710, 30\u00a0секунд на\u00a0выстрел",
     seaDesc: "Открой комнату в\u00a0чате группы словами",
     seaWord: "морской бой",
+    durak: "Дурак",
+    durakLead: "до 8 игроков, колода 36 или 52, 30\u00a0секунд на\u00a0ход",
+    durakDesc: "Открой комнату в\u00a0чате группы словом",
+    durakWord: "дурак",
     winForms: ["победа", "победы", "побед"],
     play: "Играть",
     top: "Топ",
@@ -1466,6 +1470,94 @@
     return card;
   }
 
+  function durakArt() {
+    var s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", "0 0 300 124");
+    s.setAttribute("preserveAspectRatio", "xMaxYMid slice");
+    s.setAttribute("aria-hidden", "true");
+    s.setAttribute("focusable", "false");
+    s.setAttribute("class", "tgm-dk-sv");
+    function shape(parent, tag, attrs, cls) {
+      var n = document.createElementNS(NS, tag);
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, String(attrs[k])); }
+      }
+      if (cls) { n.setAttribute("class", cls); }
+      parent.appendChild(n);
+      return n;
+    }
+    var SUIT = {
+      h: "M5 9C1 6 0 4.2 0 2.8 0 1.2 1.2 0 2.6 0 3.6 0 4.5.6 5 1.5 5.5.6 6.4 0 7.4 0 8.8 0 10 1.2 10 2.8 10 4.2 9 6 5 9Z",
+      d: "M5 0L9 5 5 10 1 5Z",
+      s: "M5 0C3 2.6 0 4.2 0 6.4 0 8 1.2 9 2.5 9 3.4 9 4.1 8.6 4.5 8L3.8 10H6.2L5.5 8C5.9 8.6 6.6 9 7.5 9 8.8 9 10 8 10 6.4 10 4.2 7 2.6 5 0Z",
+      c: "M5 0A2.3 2.3 0 1 0 5 4.6 2.3 2.3 0 1 0 5 0ZM2.4 3.6A2.3 2.3 0 1 0 2.4 8.2 2.3 2.3 0 1 0 2.4 3.6ZM7.6 3.6A2.3 2.3 0 1 0 7.6 8.2 2.3 2.3 0 1 0 7.6 3.6ZM4.3 5.5H5.7L6.3 10H3.7Z"
+    };
+    shape(s, "ellipse", { cx: 226, cy: 112, rx: 74, ry: 12 }, "tgm-dk-shadow");
+    var cards = [
+      { a: -27, back: true },
+      { a: -9, r: "Д", s: "d", court: true },
+      { a: 9, r: "К", s: "c", court: true },
+      { a: 27, r: "Т", s: "h", ace: true }
+    ];
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      var g = shape(s, "g", { transform: "rotate(" + c.a + " 226 168)" }, "tgm-dk-card");
+      if (c.back) {
+        shape(g, "rect", { x: 202, y: 30, width: 48, height: 67, rx: 5 }, "tgm-dk-back");
+        shape(g, "rect", { x: 206, y: 34, width: 40, height: 59, rx: 3 }, "tgm-dk-frame");
+        shape(g, "path", { d: "M226 50L229 63.5 226 77 223 63.5ZM212.5 63.5L226 60.5 239.5 63.5 226 66.5Z" }, "tgm-dk-rose");
+        shape(g, "circle", { cx: 226, cy: 63.5, r: 4 }, "tgm-dk-seal");
+        continue;
+      }
+      var red = c.s === "h" || c.s === "d";
+      shape(g, "rect", { x: 202, y: 30, width: 48, height: 67, rx: 5 }, "tgm-dk-paper");
+      shape(g, "rect", { x: 204.5, y: 32.5, width: 43, height: 62, rx: 3.5 }, "tgm-dk-edge");
+      shape(g, "text", { x: 210.5, y: 45 }, "tgm-dk-ix" + (red ? " is-r" : "")).textContent = c.r;
+      shape(g, "path", { d: SUIT[c.s], transform: "translate(206.5 48) scale(.8)" }, "tgm-dk-suit" + (red ? " is-r" : ""));
+      if (c.court) {
+        shape(g, "ellipse", { cx: 229, cy: 67, rx: 12, ry: 16 }, "tgm-dk-cameo" + (red ? " is-r" : ""));
+        shape(g, "ellipse", { cx: 229, cy: 67, rx: 9, ry: 13 }, "tgm-dk-cameo-in");
+        shape(g, "path", { d: SUIT[c.s], transform: "translate(224 61) scale(1)" }, "tgm-dk-suit is-l");
+      }
+      if (c.ace) {
+        shape(g, "circle", { cx: 228, cy: 67, r: 14 }, "tgm-dk-rope");
+        shape(g, "path", { d: SUIT[c.s], transform: "translate(219 59) scale(1.8)" }, "tgm-dk-suit is-r");
+      }
+    }
+    return s;
+  }
+
+  function buildDurak() {
+    var card = el("section", "tgm-card tgm-durak");
+    card.setAttribute("aria-labelledby", "tgm-t-durak");
+    var art = el("div", "tgm-art tgm-durak-art");
+    art.appendChild(durakArt());
+    var cap = el("div", "tgm-cap");
+    var h = el("h2", "tgm-name", T.durak);
+    h.id = "tgm-t-durak";
+    cap.appendChild(h);
+    cap.appendChild(el("p", "tgm-desc", T.durakLead));
+    art.appendChild(cap);
+    card.appendChild(art);
+    var bodyEl = el("div", "tgm-body tgm-mafia-body");
+    var p = el("p", "tgm-mafia-how");
+    var ico = el("span", "tgm-mafia-ico tgm-durak-ico");
+    ico.setAttribute("aria-hidden", "true");
+    ico.appendChild(svgIcon(ICONS.chat));
+    p.appendChild(ico);
+    var line = el("span", "tgm-mafia-text");
+    line.appendChild(document.createTextNode(T.durakDesc + " "));
+    var word = el("span", "tgm-word");
+    word.appendChild(el("span", "tgm-q", "\u00ab"));
+    word.appendChild(document.createTextNode(T.durakWord));
+    word.appendChild(el("span", "tgm-q", "\u00bb"));
+    line.appendChild(word);
+    p.appendChild(line);
+    bodyEl.appendChild(p);
+    card.appendChild(bodyEl);
+    return card;
+  }
+
   function buildSheet() {
     var wrap = el("div", "tgm-sheet");
     wrap.hidden = true;
@@ -1549,6 +1641,7 @@
     col.appendChild(buildCheckers());
     col.appendChild(buildMafia());
     col.appendChild(buildSea());
+    col.appendChild(buildDurak());
     root.appendChild(col);
     root.appendChild(buildSheet());
     syncLevels();
