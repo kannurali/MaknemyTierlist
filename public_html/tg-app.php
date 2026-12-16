@@ -90,8 +90,8 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title>Игры — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-games.css?v=5" />
-<script src="js/tg-games.js?v=5" defer></script>
+<link rel="stylesheet" href="css/tg-games.css?v=6" />
+<script src="js/tg-games.js?v=6" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
