@@ -7,8 +7,11 @@ require_once __DIR__ . '/lib/cm/cm.php';
 // js/tg-durak.js). Правила и комната — api/lib/cm/durak.php, контракт —
 // docs/superpowers/specs/2026-12-16-tg-durak-design.md.
 // POST {"init": "<Telegram.WebApp.initData>", "game": <id>} → комната глазами
-//   спрашивающего (cm_durak_view); мини-приложение спрашивает раз в 2 с.
-//   Заодно двигает сроки (просрочка — бот ходит за игрока).
+//   спрашивающего (cm_durak_view); мини-приложение спрашивает раз в 0,9 с
+//   за партией и раз в 2 с в лобби. Заодно двигает сроки (просрочка — бот
+//   ходит за игрока). С "rev": <число> и без хода: если у стола ничего не
+//   поменялось (cm_durak_same) — короткий {"ok": true, "same": true, "rev",
+//   "now"} вместо всего состояния.
 // POST {…, "act": "join" | "leave" | "start"} — сесть / встать, закрыть
 //   комнату или сдаться / начать; {…, "act": "rules", "rules": {…}} — правила;
 //   {…, "act": "play" | "flip" | "catch", "card": "9h"}, {…, "act": "beat",
@@ -48,7 +51,17 @@ if (!defined('TESTING')) {
     $user = $auth['user'];
     $uid = (int)$user['id'];
     $id = cm_durak_api_game($body, $auth);
-    $g = ($id > 0 && cm_enabled($cfg) && cm_ready($pdo) && cm_durak_ready($pdo)) ? cm_durak_get($pdo, $id) : null;
+    $ready = $id > 0 && cm_enabled($cfg) && cm_ready($pdo) && cm_durak_ready($pdo);
+    $quiet = !array_key_exists('act', $body) && !array_key_exists('say', $body) && ($body['photos'] ?? null) !== true;
+    if ($ready && $quiet && is_int($body['rev'] ?? null)) {
+        $nowMs = (int)round(microtime(true) * 1000);
+        $after = is_int($body['chat'] ?? null) && $body['chat'] >= 0 ? $body['chat'] : null;
+        if (cm_durak_same($pdo, $id, $body['rev'], $after, $nowMs)) {
+            json_out(['ok' => true, 'same' => true, 'id' => $id, 'rev' => $body['rev'], 'now' => $nowMs]);
+            exit;
+        }
+    }
+    $g = $ready ? cm_durak_get($pdo, $id) : null;
     if ($g === null) {
         json_out(['ok' => false, 'error' => 'none'], 404);
         exit;

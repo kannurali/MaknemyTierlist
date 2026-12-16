@@ -648,6 +648,26 @@ function cm_durak_ready(PDO $pdo): bool {
     }
 }
 
+// Опрос, когда у стола ничего не поменялось: тот же rev, срок не вышел
+// (иначе за просрочившего должен сходить бот), в чате нового нет. Тогда
+// мини-приложению хватает короткого ответа — состояние не собираем и не
+// пересылаем. $after — номер последнего сообщения чата у клиента, null —
+// чат не спрашивали.
+function cm_durak_same(PDO $pdo, int $id, int $rev, ?int $after, int $nowMs): bool {
+    $st = $pdo->prepare('SELECT rev, due_at, phase FROM cm_durak WHERE id = :id');
+    $st->execute([':id' => $id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r || (int)$r['rev'] !== $rev) { return false; }
+    $due = (int)$r['due_at'];
+    if ($due > 0 && $due <= $nowMs) { return false; }
+    if ($after !== null && $r['phase'] !== 'done') {
+        $c = $pdo->prepare('SELECT 1 FROM cm_durak_chat WHERE game_id = :g AND id > :a LIMIT 1');
+        $c->execute([':g' => $id, ':a' => $after]);
+        if ($c->fetchColumn() !== false) { return false; }
+    }
+    return true;
+}
+
 function cm_durak_get(PDO $pdo, int $id): ?array {
     $st = $pdo->prepare('SELECT * FROM cm_durak WHERE id = :id');
     $st->execute([':id' => $id]);

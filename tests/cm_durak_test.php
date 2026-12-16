@@ -666,6 +666,29 @@ test('чат: пишут игроки и зрители, текст чистит
     assert_eq(0, dkt_chat_rows($pdo), 'забытые строки стирает cron');
 });
 
+test('опрос без перемен: короткий ответ, пока тот же rev, срок не вышел и в чате нет нового', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $id = dkt_room($pdo, $log);
+    $g = cm_durak_get($pdo, $id);
+    $rev = $g['rev'];
+    $before = $g['due_at'] - 1;
+    assert_true($g['due_at'] > 0, 'у лобби есть срок');
+    assert_true(cm_durak_same($pdo, $id, $rev, null, $before), 'ничего не поменялось');
+    assert_true(cm_durak_same($pdo, $id, $rev, 0, $before), 'чат пуст — нового нет');
+    assert_eq(false, cm_durak_same($pdo, $id, $rev - 1, null, $before), 'другой rev — полный ответ');
+    assert_eq(false, cm_durak_same($pdo, $id, $rev, null, $g['due_at']), 'срок вышел — сервер должен сдвинуть комнату');
+    assert_eq(false, cm_durak_same($pdo, $id + 1, $rev, null, $before), 'комнаты нет');
+    [$e, $m] = cm_durak_say($pdo, $g, dkt_user(7), 'привет', DKT_T0);
+    assert_eq('', $e);
+    assert_eq(false, cm_durak_same($pdo, $id, $rev, 0, $before), 'в чате новое');
+    assert_true(cm_durak_same($pdo, $id, $rev, $m['id'], $before), 'сообщение уже у клиента');
+    assert_true(cm_durak_same($pdo, $id, $rev, null, $before), 'чат не спрашивали');
+    dkt_dok($pdo, $id, 20, ['act' => 'join']);
+    assert_eq(false, cm_durak_same($pdo, $id, $rev, $m['id'], $before), 'сел игрок — rev вырос');
+    assert_true(cm_durak_same($pdo, $id, $rev + 1, $m['id'], $before));
+});
+
 test('API: номер комнаты из тела или из start_param', function () {
     assert_eq(5, cm_durak_api_game(['game' => 5], ['start' => '']));
     assert_eq(6, cm_durak_api_game(['game' => '6'], ['start' => '']));
