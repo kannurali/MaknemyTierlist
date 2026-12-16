@@ -9,6 +9,7 @@
   var NS = "http://www.w3.org/2000/svg";
   var XL = "http://www.w3.org/1999/xlink";
   var POLL = 2000;
+  var POLL_PLAY = 900;
   var PAL = { dark: "#0a1220", light: "#e3e8ed" };
   var PHOTO_GAP = 40000;
   var CHAT_MAX = 400;
@@ -238,6 +239,7 @@
   var calm = false;
   var sel = "";
   var going = "";
+  var guess = null;
   var drag = null;
   var noClick = 0;
   var pop = null;
@@ -2378,13 +2380,41 @@
     haptic("impact", "light");
     sel = "";
     going = c;
+    guessMove("play", c, -1);
     send({ act: "play", card: c });
   }
   function sendBeat(c, i) {
     haptic("impact", "medium");
     sel = "";
     going = c;
+    guessMove("beat", c, i);
     send({ act: "beat", card: c, on: i });
+  }
+  function guessMove(act, c, i) {
+    guess = null;
+    if (busy || !ui || !st || st.phase !== "play" || !st.me || !Array.isArray(st.me.hand) || !Array.isArray(st.table)) { return; }
+    var k = st.me.hand.indexOf(c);
+    if (k < 0) { return; }
+    var me = myId();
+    var s = JSON.parse(JSON.stringify(st));
+    s.me.hand.splice(k, 1);
+    if (act === "beat") {
+      var pr = s.table[i];
+      if (!pr || pr.d) { return; }
+      pr.d = c;
+      pr.db = me;
+    } else {
+      s.table.push({ a: c, ab: me, d: null, db: null });
+    }
+    for (var p = 0; p < s.players.length; p++) {
+      if (s.players[p].id === me && s.players[p].cards > 0) { s.players[p].cards--; }
+    }
+    var prev = st;
+    var shots = snap();
+    guess = prev;
+    st = s;
+    render(prev);
+    motion(prev, [], shots);
   }
   function sendFlip(c) {
     haptic("impact", "medium");
@@ -2646,6 +2676,8 @@
     window.clearTimeout(pollTimer);
     post(body).then(function (res) {
       var h = classify(res);
+      var undo = guess;
+      guess = null;
       busy = false;
       busyAct = "";
       if (always) { always(); }
@@ -2667,11 +2699,12 @@
       } else {
         flyFrom = {};
         clearGhosts();
+        if (undo) { adopt(undo, true); }
         toast(h.rate ? T.rate : T.fail);
         haptic("note", "error");
       }
       if (ui && st) { softRender(); }
-      schedule(POLL);
+      schedule(pollMs());
     }, function () {
       busy = false;
       busyAct = "";
@@ -2679,10 +2712,13 @@
       if (always) { always(); }
       flyFrom = {};
       clearGhosts();
+      var undo = guess;
+      guess = null;
+      if (undo) { adopt(undo, true); }
       if (ui && st) { softRender(); }
       toast(T.fail);
       haptic("note", "error");
-      schedule(POLL);
+      schedule(pollMs());
     });
   }
   function softRender() {
@@ -2706,6 +2742,9 @@
     if (stopped) { return; }
     pollTimer = later(poll, ms);
   }
+  function pollMs() {
+    return st && st.phase === "play" ? POLL_PLAY : POLL;
+  }
   function backoff() {
     return Math.min(15000, 1000 * Math.pow(2, Math.min(fails, 4)));
   }
@@ -2713,20 +2752,28 @@
     pollTimer = 0;
     if (stopped) { return; }
     if (document.visibilityState === "hidden") { return; }
-    if (busy || inflight || (drag && drag.on)) { schedule(POLL); return; }
+    if (busy || inflight || (drag && drag.on)) { schedule(pollMs()); return; }
     inflight = true;
     var my = ++seq;
-    post({}).then(function (res) {
+    post(st && typeof st.rev === "number" ? { rev: st.rev } : {}).then(function (res) {
       inflight = false;
       if (stopped) { return; }
-      if (busy || my < actSeq || (drag && drag.on)) { schedule(POLL); return; }
+      if (busy || my < actSeq || (drag && drag.on)) { schedule(pollMs()); return; }
+      if (res.status === 200 && res.data.same === true && st && res.data.rev === st.rev) {
+        fails = 0;
+        net(false);
+        if (typeof res.data.now === "number") { offset = res.data.now - Date.now(); }
+        tick();
+        schedule(pollMs());
+        return;
+      }
       var h = classify(res);
       if (h.fatal) { screen(h.fatal); return; }
       if (h.ok) {
         fails = 0;
         net(false);
         adopt(h.state, false);
-        schedule(POLL);
+        schedule(pollMs());
         return;
       }
       if (h.rate) { schedule(6000); return; }

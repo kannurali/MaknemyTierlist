@@ -1143,7 +1143,7 @@ if (want.has('catch')) {
     await p.waitForTimeout(250);
     check('catch: my own card opens nothing', !(await vis(p, '.dk-pop')));
     srv.game.act(20, { act: 'catch', card: '6h' });
-    await settle(p, 2600);
+    await p.waitForSelector('.dk-caught', { timeout: 4000 }).catch(() => null);
     check('caught (cheater view): overlay names me, the card is back in my hand', await vis(p, '.dk-caught') && (await p.locator('.dk-caught-l dd').first().textContent()) === 'Вы' && await count(p, H('6h')) === 1);
     await shot(p, 'durak-caught-me-390-dark');
     await clean(p, errs, 'caught me');
