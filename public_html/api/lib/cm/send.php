@@ -20,16 +20,38 @@ function cm_ok(?array $res): bool {
 }
 
 // Отказ Telegram → ключ текста. Описания ошибок у Telegram английские и
-// стабильные годами; неизвестное — общий отказ.
+// стабильные годами. null — ответа не было (сеть до Telegram, тайм-аут).
+// Неизвестный отказ — общий текст, а его описание запоминается (cm_tg_why):
+// cm_reply_err покажет его в скобках, чтобы по снимку из чата было видно причину.
 function cm_tg_error(?array $res): string {
+    cm_tg_why('');
     if (cm_ok($res)) { return ''; }
+    if ($res === null) { return 'tg_timeout'; }
     $d = strtolower((string)($res['description'] ?? ''));
     if (strpos($d, 'administrator') !== false || strpos($d, 'chat owner') !== false) { return 'target_admin'; }
     if (strpos($d, 'not enough rights') !== false || strpos($d, 'admin_required') !== false
         || strpos($d, 'have no rights') !== false || strpos($d, 'need administrator rights') !== false) { return 'no_rights'; }
     if (strpos($d, 'only for supergroups') !== false) { return 'need_supergroup'; }
-    if (strpos($d, 'user not found') !== false || strpos($d, 'participant_id_invalid') !== false) { return 'not_member'; }
+    if (strpos($d, 'user not found') !== false || strpos($d, 'participant_id_invalid') !== false
+        || strpos($d, 'user_not_participant') !== false || strpos($d, 'not a member') !== false) { return 'not_member'; }
+    if ((int)($res['error_code'] ?? 0) === 429 || strpos($d, 'too many requests') !== false) { return 'tg_flood'; }
+    cm_tg_why(trim((string)preg_replace('~^bad request:\s*~i', '', (string)($res['description'] ?? ''))));
     return 'tg_failed';
+}
+
+// Описание последнего неизвестного отказа: '' — сбросить, null — прочитать.
+function cm_tg_why(?string $set = null): string {
+    static $why = '';
+    if ($set !== null) { $why = mb_substr($set, 0, 120); }
+    return $why;
+}
+
+// Вызов, который безопасно повторить (мут, бан, разбан — это состояние, а не
+// событие): нет ответа — ещё одна попытка. Сеть до Telegram у хостинга
+// временами теряет пакеты, и первый запрос падает по тайм-ауту.
+function cm_tg_again(callable $send, string $method, array $params): ?array {
+    $res = $send($method, $params);
+    return $res === null ? $send($method, $params) : $res;
 }
 
 // Одно сообщение из бюджета минуты. В личке бюджета нет.
@@ -250,6 +272,10 @@ function cm_reply(array $ctx, string $text, bool $temp = true, array $o = []): i
 function cm_reply_err(array $ctx, string $err): void {
     if ($err === 'no_rights') {
         cm_rights_warn($ctx, true);
+        return;
+    }
+    if ($err === 'tg_failed' && cm_tg_why() !== '') {
+        cm_reply($ctx, cm_t('tg_failed_why', ['why' => cm_tg_why()]));
         return;
     }
     cm_reply($ctx, cm_t($err));

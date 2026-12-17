@@ -184,6 +184,58 @@ test('разбор действий триггера', function () {
     assert_eq('удалить, мут 1 ч', cm_actions_text(cm_parse_actions('удалить, мут', false)));
 });
 
+test('Telegram не ответил: вторая попытка, мут прошёл', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $n = 0;
+    $flaky = ['restrictChatMember' => function (array $p) use (&$n): ?array { $n++; return $n === 1 ? null : ['ok' => true, 'result' => true]; }];
+    $ctx = pn_mod($pdo, $log, $flaky);
+    cm_do($ctx, 'мут @vasya');
+    assert_eq(2, count(cm_calls($log, 'restrictChatMember')));
+    assert_eq(1, (int)$pdo->query("SELECT COUNT(*) FROM cm_punishments WHERE kind = 'mute'")->fetchColumn());
+    assert_eq("🔇 Вася: мут 1 ч.", cm_last_text($log));
+});
+
+test('Telegram молчит дважды — «не ответил», записи нет', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $ctx = pn_mod($pdo, $log, ['restrictChatMember' => null]);
+    cm_do($ctx, 'мут @vasya');
+    assert_eq(2, count(cm_calls($log, 'restrictChatMember')));
+    assert_eq(0, (int)$pdo->query('SELECT COUNT(*) FROM cm_punishments')->fetchColumn());
+    assert_eq(cm_t('tg_timeout'), cm_last_text($log));
+});
+
+test('незнакомый отказ Telegram — его код в скобках', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $ctx = pn_mod($pdo, $log, ['restrictChatMember' => ['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: USER_ID_INVALID']]);
+    cm_do($ctx, 'мут @vasya');
+    assert_eq(1, count(cm_calls($log, 'restrictChatMember')));
+    assert_eq('Telegram не принял команду (USER_ID_INVALID).', cm_last_text($log));
+});
+
+test('человека уже нет в чате — «Его нет в чате»', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $ctx = pn_mod($pdo, $log, ['restrictChatMember' => ['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: USER_NOT_PARTICIPANT']]);
+    cm_do($ctx, 'мут @vasya');
+    assert_eq(cm_t('not_member'), cm_last_text($log));
+});
+
+test('ответ на сообщение от имени канала — не трогаем, объясняем', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    cm_lvl($pdo, 10, 3);
+    $reply = ['message_id' => 77, 'date' => CM_NOW, 'chat' => ['id' => CM_CHAT, 'type' => 'supergroup'],
+              'from' => ['id' => 777000, 'is_bot' => false, 'first_name' => 'Telegram'],
+              'sender_chat' => ['id' => -1001234, 'type' => 'channel', 'title' => 'Канал'], 'text' => 'пост'];
+    $ctx = cm_ctx_for($pdo, $log, 10, 'мут', ['reply_to_message' => $reply]);
+    cm_do($ctx, 'мут');
+    assert_eq(0, count(cm_calls($log, 'restrictChatMember')));
+    assert_eq(cm_t('target_channel'), cm_last_text($log));
+});
+
 test('нет прав у бота — сообщение о правах, записи нет', function () {
     $pdo = cm_test_pdo();
     $log = [];

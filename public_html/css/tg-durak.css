@@ -582,7 +582,7 @@ html[data-scheme="light"] .dk-parch {
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  animation: dk-badge .34s var(--spring) both;
+  animation: dk-badge .34s var(--spring) backwards;
 }
 
 .dk-btn {
@@ -691,7 +691,7 @@ html[data-scheme="light"] .dk-parch {
   top: .5em;
   transform-origin: 50% 118%;
   transform: translateX(calc(var(--i) * 2.7em)) rotate(calc(var(--i) * 12deg));
-  animation: dk-fan .75s var(--spring) both;
+  animation: dk-fan .75s var(--spring) backwards;
 }
 .dk-hero-fan .dk-card:nth-child(1) { animation-delay: .04s; }
 .dk-hero-fan .dk-card:nth-child(3) { animation-delay: .1s; }
@@ -757,7 +757,7 @@ html[data-scheme="light"] .dk-parch {
   gap: 6px;
   min-width: 0;
   text-align: center;
-  animation: dk-rise .32s var(--out) both;
+  animation: dk-rise .32s var(--out) backwards;
 }
 .dk-chair-a {
   width: 46px;
@@ -984,7 +984,7 @@ html[data-scheme="light"] .dk-parch {
   padding: 18px 16px 14px;
   border-radius: 16px;
   text-align: center;
-  animation: dk-rise .42s var(--out) both;
+  animation: dk-rise .42s var(--out) backwards;
 }
 .dk-res-mark {
   display: grid;
@@ -1270,6 +1270,7 @@ html[data-scheme="light"] .dk-parch {
 .dk-ring {
   position: relative;
   flex: none;
+  will-change: transform;
 }
 .dk-ring-s {
   display: block;
@@ -1286,7 +1287,7 @@ html[data-scheme="light"] .dk-parch {
   stroke: var(--brass-l);
   stroke-width: 3.2;
   stroke-linecap: round;
-  transition: stroke-dashoffset .25s linear, stroke .3s var(--out);
+  transition: stroke .3s var(--out);
 }
 .dk-ring.is-low .dk-ring-p {
   stroke: #e0503f;
@@ -1497,7 +1498,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   background: rgba(20, 10, 4, .28);
   color: var(--brass-l);
   cursor: pointer;
-  animation: dk-rise .25s var(--out) both;
+  animation: dk-rise .25s var(--out) backwards;
 }
 .dk-slot .dk-i {
   width: 2.6em;
@@ -1600,7 +1601,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   font: 900 16.5px/1 var(--serif);
   white-space: nowrap;
   cursor: pointer;
-  animation: dk-rise .22s var(--out) both;
+  animation: dk-rise .22s var(--out) backwards;
   transition: transform .15s var(--out), opacity .2s var(--out);
 }
 .dk-act:active:not(:disabled) {
@@ -1710,7 +1711,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   left: var(--x);
   top: var(--y);
   transform: translate(-50%, calc(-100% - 10px));
-  animation: dk-pop-in .22s var(--spring) both;
+  animation: dk-pop-in .22s var(--spring) backwards;
 }
 .dk-pop.is-below {
   transform: translate(-50%, 10px);
@@ -1766,7 +1767,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   padding: 14px;
   background: rgba(10, 5, 2, .58);
   cursor: pointer;
-  animation: dk-fade .2s var(--out) both;
+  animation: dk-fade .2s var(--out) backwards;
 }
 .dk-caught.is-out {
   opacity: 0;
@@ -1779,7 +1780,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   border-radius: 14px;
   text-align: center;
   rotate: -1.5deg;
-  animation: dk-rise .3s var(--spring) both;
+  animation: dk-rise .3s var(--spring) backwards;
 }
 .dk-caught-t {
   display: inline-block;
@@ -1908,7 +1909,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   place-items: center;
   padding: 20px;
   background: var(--scrim);
-  animation: dk-fade .18s var(--out) both;
+  animation: dk-fade .18s var(--out) backwards;
 }
 .dk-dlg-card {
   box-sizing: border-box;
@@ -1918,7 +1919,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--panel-line), 0 24px 60px -20px rgba(0, 0, 0, .7);
   text-align: center;
-  animation: dk-rise .26s var(--spring) both;
+  animation: dk-rise .26s var(--spring) backwards;
 }
 .dk-dlg-i {
   display: grid;
@@ -1972,7 +1973,7 @@ html[data-scheme="light"] .dk-ring-seat.is-low .dk-ring-p {
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--panel-line), 0 -18px 46px -22px var(--shadow), 0 22px 50px -24px var(--shadow);
   overflow: hidden;
-  animation: dk-chat-in .34s var(--spring) both;
+  animation: dk-chat-in .34s var(--spring) backwards;
 }
 .dk-chat-head {
   flex: none;
@@ -2197,7 +2198,7 @@ html[data-scheme="light"] .dk-msg-nm {
   white-space: nowrap;
   cursor: pointer;
   transform: translateX(-50%);
-  animation: dk-fade .3s var(--out) both;
+  animation: dk-fade .3s var(--out) backwards;
 }
 .dk-chat-new .dk-i {
   width: 16px;
@@ -2291,7 +2292,7 @@ html[data-scheme="light"] .dk-msg-nm {
   margin: 0 auto;
   padding: 24px 8px 48px;
   text-align: center;
-  animation: dk-rise .4s var(--out) both;
+  animation: dk-rise .4s var(--out) backwards;
 }
 .dk-screen-mark {
   position: relative;
