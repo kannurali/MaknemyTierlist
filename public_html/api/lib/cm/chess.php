@@ -49,6 +49,16 @@
 // только в пределах видимого (cm_chess_view): ходы соперника — «?», а если
 // он что-то взял — «?x<поле>»; зрители до конца партии не видят ничего
 // (решение владельца: иначе подскажут игроку). После конца открыто всё.
+//
+// Время ходов и PGN (просьба владельца 17.12.2026: жалобы на читеров, а для
+// проверки не хватало времени хода). У каждого хода в times — сколько
+// думал (мс, по часам сервера: от хода соперника до своего) и сколько
+// осталось на часах после хода: «1734/598266»; «100p/…» — ход цепочки
+// pre-move, «-» — ход сделан до миграции 2026-12-17-cm-chess-times.sql.
+// Пока колонки нет, ходы пишутся без времени. PGN законченной партии — с
+// комментариями [%clk] и [%emt] (их читают lichess и chess.com): кнопка
+// «PGN» на доске (api/cm_chess.php, pgn: true) и «пгн» ответом на
+// сообщение партии в чате — бот присылает файл.
 
 const CM_CHESS_DEFAULT = 10;
 const CM_CHESS_MAX     = 30;
@@ -114,7 +124,25 @@ function cm_chess_get(PDO $pdo, int $id): ?array {
     $r['premove'] = (string)($r['premove'] ?? '');
     $r['moves'] = (string)$r['moves'] === '' ? [] : explode(' ', (string)$r['moves']);
     $r['san'] = (string)$r['san'] === '' ? [] : explode(' ', (string)$r['san']);
+    $r['times_on'] = array_key_exists('times', $r);
+    $r['times'] = (string)($r['times'] ?? '') === '' ? [] : explode(' ', (string)$r['times']);
     return $r;
+}
+
+// Запись времени с новым ходом: ходы до миграции — «-», чтобы время
+// стояло против своего хода.
+function cm_chess_times_add(array $g, int $spent, bool $auto, int $clock): string {
+    $t = array_slice($g['times'], 0, count($g['moves']));
+    while (count($t) < count($g['moves'])) { $t[] = '-'; }
+    $t[] = $spent . ($auto ? 'p' : '') . '/' . $clock;
+    return implode(' ', $t);
+}
+
+// Время хода из записи: ['ms' => думал, 'pre' => ход цепочки, 'clock' =>
+// осталось на часах] или null — времени у хода нет.
+function cm_chess_time(string $t): ?array {
+    if (!preg_match('~^([0-9]{1,10})(p?)/([0-9]{1,10})\z~', $t, $m)) { return null; }
+    return ['ms' => (int)$m[1], 'pre' => $m[2] === 'p', 'clock' => (int)$m[3]];
 }
 
 // Цвет человека в партии: 'w', 'b' или '' — зритель.
@@ -226,9 +254,9 @@ function cm_chess_play(PDO $pdo, array $g, int $uid, string $uci, int $nowMs): a
 /**
  * Ход стороны $me в позиции $p партии $g: [ошибка, партия, закончилась ли].
  * $spent — сколько снять с часов ($nowMs - turn_at, если null); $pre —
- * новая цепочка pre-move (null — не трогать).
+ * новая цепочка pre-move (null — не трогать); $auto — ход сделала цепочка.
  */
-function cm_chess_step(PDO $pdo, array $g, array $p, string $me, string $uci, int $nowMs, ?int $spent, ?string $pre): array {
+function cm_chess_step(PDO $pdo, array $g, array $p, string $me, string $uci, int $nowMs, ?int $spent, ?string $pre, bool $auto = false): array {
     $legal = cm_chess_legal($g, $p);
     if (!isset($legal[$uci])) { return ['illegal', $g, false]; }
     $san = chess_san($p, $uci, $g['fog']);
@@ -241,7 +269,9 @@ function cm_chess_step(PDO $pdo, array $g, array $p, string $me, string $uci, in
     $theirs = $me === 'w' ? 'black_ms' : 'white_ms';
     $set = ['fen' => chess_to_fen($n), 'moves' => implode(' ', $moves), 'san' => implode(' ', $sans),
             'turn_at' => $nowMs, 'draw_by' => ''];
-    if (count($g['moves']) >= 2) { $set[$mine] = max(1, $g[$mine] - ($spent ?? max(0, $nowMs - $g['turn_at']))); }
+    $spent = $spent ?? max(0, $nowMs - $g['turn_at']);
+    if (count($g['moves']) >= 2) { $set[$mine] = max(1, $g[$mine] - $spent); }
+    if ($g['times_on']) { $set['times'] = cm_chess_times_add($g, $spent, $auto, $set[$mine] ?? $g[$mine]); }
     $set['due_at'] = $nowMs + (count($moves) < 2 ? CM_CHESS_FIRST * 1000 : $g[$theirs]);
     if ($g['pre_on'] && $pre !== null) { $set['premove'] = $pre; }
     $end = $g['fog'] ? chess_fog_outcome($n) : chess_outcome($n, chess_keys($moves, cm_chess_start($g)));
@@ -270,7 +300,7 @@ function cm_chess_pre_fire(PDO $pdo, array $g, int $nowMs, ?int $spent): array {
     if (!$q['moves'] || $p === null || $q['side'] !== $p['t']) { return [$g, false]; }
     $rest = cm_chess_pre_str($q['side'], array_slice($q['moves'], 1));
     $uci = cm_chess_pre_uci($p, $q['moves'][0], cm_chess_legal($g, $p));
-    [$err, $n, $end] = cm_chess_step($pdo, $g, $p, $q['side'], $uci, $nowMs, $spent, $rest);
+    [$err, $n, $end] = cm_chess_step($pdo, $g, $p, $q['side'], $uci, $nowMs, $spent, $rest, true);
     if ($err === '') { return [$n, $end]; }
     if ($err === 'illegal' && cm_chess_save($pdo, $g, ['premove' => ''])) { $g = cm_chess_get($pdo, $g['id']) ?? $g; }
     return [$g, false];
@@ -436,6 +466,99 @@ function cm_chess_view(PDO $pdo, array $g, int $uid, int $nowMs): array {
         'status' => $g['status'], 'result' => $result, 'reason' => $g['reason'] !== '' ? $g['reason'] : null,
         'winner' => $result === '1-0' ? 'w' : ($result === '0-1' ? 'b' : null),
     ];
+}
+
+// --------------------------------------------------------------------------
+//  PGN: запись партии с временем ходов
+// --------------------------------------------------------------------------
+
+// Часы для [%clk] / [%emt]: 0:09:58.3, до десятых секунды.
+function cm_chess_pgn_clock(int $ms): string {
+    $ds = intdiv(max(0, $ms) + 50, 100);
+    $s = intdiv($ds, 10);
+    return sprintf('%d:%02d:%02d.%d', intdiv($s, 3600), intdiv($s, 60) % 60, $s % 60, $ds % 10);
+}
+
+function cm_chess_pgn_tag(string $name, string $value): string {
+    $bs = chr(92);
+    $v = trim((string)preg_replace('~[[:cntrl:]]+~u', ' ', $value));
+    return '[' . $name . ' "' . str_replace([$bs, '"'], [$bs . $bs, $bs . '"'], $v) . '"]';
+}
+
+function cm_chess_pgn_name(array $who): string {
+    return $who['name'] . ($who['username'] !== null ? ' (@' . $who['username'] . ')' : '');
+}
+
+// Итог по правилам PGN: ничья — 1/2-1/2, отменённая партия — «*».
+function cm_chess_pgn_result(array $g): string {
+    $r = $g['result'];
+    return ($r === '1-0' || $r === '0-1') ? $r : ($r === '1/2' ? '1/2-1/2' : '*');
+}
+
+/**
+ * PGN партии: теги (игроки с @ником, дата и время начала по UTC, контроль
+ * времени, причина конца, расстановка 960), ходы SAN и у каждого хода
+ * комментарий {[%clk остаток] [%emt думал]}, у хода цепочки — «premove».
+ * $bot — имя бота для ссылки на доску в Site.
+ */
+function cm_chess_pgn(PDO $pdo, array $g, string $bot): string {
+    $c960 = $g['start_fen'] !== '';
+    $res = cm_chess_pgn_result($g);
+    $kind = 'Шахматы' . ($c960 ? ' 960' : '') . ($g['fog'] ? ', туман войны' : '');
+    $tags = [
+        'Event' => $kind . ' · партия №' . $g['id'],
+        'Site' => preg_match('/^[A-Za-z0-9_]{3,64}\z/', ltrim($bot, '@')) ? cm_chess_link($bot, $g['id']) : '?',
+        'Date' => gmdate('Y.m.d', $g['created_at']),
+        'Round' => '-',
+        'White' => cm_chess_pgn_name(cm_chess_person($pdo, $g['white_id'])),
+        'Black' => cm_chess_pgn_name(cm_chess_person($pdo, $g['black_id'])),
+        'Result' => $res,
+        'UTCDate' => gmdate('Y.m.d', $g['created_at']),
+        'UTCTime' => gmdate('H:i:s', $g['created_at']),
+        'TimeControl' => (string)intdiv($g['base_ms'], 1000),
+        'Termination' => $g['status'] !== 'done' ? 'Unterminated'
+            : ($g['reason'] === 'time' ? 'Time forfeit' : ($g['reason'] === 'abort' ? 'Abandoned' : 'Normal')),
+    ];
+    if ($g['fog']) { $tags['Variant'] = $c960 ? 'Fog of War 960' : 'Fog of War'; }
+    elseif ($c960) { $tags['Variant'] = 'Chess960'; }
+    if ($c960) {
+        $tags['SetUp'] = '1';
+        $tags['FEN'] = $g['start_fen'];
+    }
+    $lines = [];
+    foreach ($tags as $k => $v) { $lines[] = cm_chess_pgn_tag($k, $v); }
+    $out = [];
+    $note = false;
+    foreach ($g['san'] as $i => $san) {
+        $no = intdiv($i, 2) + 1;
+        if ($i % 2 === 0) { $out[] = $no . '.'; }
+        elseif ($note) { $out[] = $no . '...'; }
+        $out[] = $san;
+        $t = cm_chess_time((string)($g['times'][$i] ?? ''));
+        $note = $t !== null;
+        if ($note) {
+            $out[] = '{[%clk ' . cm_chess_pgn_clock($t['clock']) . '] [%emt ' . cm_chess_pgn_clock($t['ms']) . ']'
+                . ($t['pre'] ? ' premove' : '') . '}';
+        }
+    }
+    $out[] = $res;
+    return implode("\n", $lines) . "\n\n" . cm_chess_pgn_wrap($out) . "\n";
+}
+
+// Строки ходов до 80 знаков; комментарий с часами не рвётся посередине.
+function cm_chess_pgn_wrap(array $tokens): string {
+    $rows = [];
+    $row = '';
+    foreach ($tokens as $t) {
+        if ($row !== '' && strlen($row) + 1 + strlen($t) > 80) {
+            $rows[] = $row;
+            $row = $t;
+        } else {
+            $row = $row === '' ? $t : $row . ' ' . $t;
+        }
+    }
+    if ($row !== '') { $rows[] = $row; }
+    return implode("\n", $rows);
 }
 
 // --------------------------------------------------------------------------
@@ -613,4 +736,70 @@ function cm_offer_yes_chess(array $ctx, array $o): string {
     $g = cm_chess_get($pdo, (int)$pdo->lastInsertId());
     cm_edit($ctx, $g['msg_id'], cm_chess_start_text($pdo, $g), cm_chess_buttons((string)$ctx['bot'], $g['id']));
     return '';
+}
+
+// --------------------------------------------------------------------------
+//  «пгн»: файл PGN партии в чат
+// --------------------------------------------------------------------------
+
+// «пгн» (или «pgn») ответом на сообщение партии или «пгн 12» — бот присылает
+// файл chess-12.pgn законченной партии этого чата: ходы, время каждого хода
+// и часы. Просить может любой: партию и так видит всякий по кнопке доски.
+// Идущая партия — нет: в тумане это раскрыло бы ходы, а для жалобы нужна
+// законченная.
+function cm_cmd_chess_pgn(array $ctx, array $cmd): void {
+    if (!cm_need3($ctx)) { return; }
+    $pdo = $ctx['pdo'];
+    if (!cm_chess_ready($pdo)) {
+        cm_reply($ctx, cm_t('not_ready2'));
+        return;
+    }
+    $chatId = (int)$ctx['chat']['chat_id'];
+    $id = 0;
+    $r = cm_reply_of($ctx['msg']);
+    if (preg_match('~^\s*№?\s*([1-9][0-9]{0,9})\s*$~u', $cmd['args'], $m)) {
+        $id = (int)$m[1];
+    } elseif ($r !== null) {
+        $st = $pdo->prepare('SELECT id FROM cm_chess WHERE chat_id = :c AND msg_id = :m ORDER BY id DESC LIMIT 1');
+        $st->execute([':c' => $chatId, ':m' => (int)($r['message_id'] ?? 0)]);
+        $id = (int)$st->fetchColumn();
+    }
+    $g = $id > 0 ? cm_chess_get($pdo, $id) : null;
+    if ($g === null || $g['chat_id'] !== $chatId) {
+        cm_reply($ctx, cm_t('chess_pgn_none'));
+        return;
+    }
+    if ($g['status'] !== 'done') {
+        cm_reply($ctx, cm_t('chess_pgn_on'));
+        return;
+    }
+    if (!cm_chess_pgn_send($ctx, $g)) { cm_reply($ctx, cm_t('tg_failed')); }
+}
+
+// Файл PGN ответом на команду. Имя файла Telegram берёт из пути, поэтому
+// файл ложится в свою временную папку под именем chess-<id>.pgn и после
+// отправки стирается. Бюджет минуты кончился — молча, как cm_say.
+function cm_chess_pgn_send(array $ctx, array $g): bool {
+    $pdo = $ctx['pdo'];
+    $chatId = (int)$ctx['chat']['chat_id'];
+    if (!cm_budget_take($pdo, $chatId, (int)$ctx['now'])) { return true; }
+    $dir = sys_get_temp_dir() . '/cm-pgn-' . bin2hex(random_bytes(6));
+    $path = $dir . '/chess-' . $g['id'] . '.pgn';
+    if (!@mkdir($dir, 0700) || @file_put_contents($path, cm_chess_pgn($pdo, $g, (string)$ctx['bot'])) === false) {
+        @rmdir($dir);
+        return false;
+    }
+    $p = ['chat_id' => $chatId, 'caption' => cm_t('chess_pgn_caption', ['id' => $g['id'],
+        'w' => cm_user_name($pdo, $g['white_id']), 'b' => cm_user_name($pdo, $g['black_id']), 'res' => cm_chess_pgn_result($g)]),
+        '_files' => ['document' => $path]];
+    $mid = (int)($ctx['msg']['message_id'] ?? 0);
+    if ($mid > 0) {
+        $p['reply_parameters'] = ['message_id' => $mid, 'allow_sending_without_reply' => true];
+    } elseif (!empty($ctx['thread_id'])) {
+        $p['message_thread_id'] = (int)$ctx['thread_id'];
+    }
+    $res = ($ctx['send'])('sendDocument', $p);
+    @unlink($path);
+    @rmdir($dir);
+    return cm_ok($res);
 }

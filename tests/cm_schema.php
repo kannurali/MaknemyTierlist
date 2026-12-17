@@ -96,6 +96,8 @@ function cm_sqlite_tables(PDO $pdo): void {
     $pdo->exec("ALTER TABLE cm_chess ADD COLUMN premove TEXT NOT NULL DEFAULT ''");
     // docs/migrations/2026-12-15-cm-chess-fog.sql
     $pdo->exec("ALTER TABLE cm_chess ADD COLUMN fog INTEGER NOT NULL DEFAULT 0");
+    // docs/migrations/2026-12-17-cm-chess-times.sql
+    $pdo->exec("ALTER TABLE cm_chess ADD COLUMN times TEXT NULL");
     // шашки — docs/migrations/2026-12-07-cm-checkers.sql
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_checkers (
         id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, white_id INTEGER NOT NULL,

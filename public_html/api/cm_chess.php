@@ -17,6 +17,9 @@ require_once __DIR__ . '/lib/cm/cm.php';
 //   "over", "state": …}: мини-приложение откатывает доску к state.
 // POST {…, "photos": true} → {"w": адрес | null, "b": …} — аватарки игроков
 //   из Telegram, копией на сайте (как у билета розыгрыша, gw_tg.php).
+// POST {…, "pgn": true} → {"ok": true, "pgn": текст, "file": "chess-<id>.pgn"}
+//   — запись законченной партии с временем ходов (cm_chess_pgn), любому, кто
+//   открыл доску; партия ещё идёт — 409 {"ok": false, "error": "on"}.
 // 403 — initData не прошли проверку подписи или устарели; 404 — партии нет
 // (или чат-менеджер выключен); 429 — слишком часто.
 //
@@ -26,6 +29,7 @@ require_once __DIR__ . '/lib/cm/cm.php';
 const CM_CHESS_MOVES_PER_HOUR = 600;
 const CM_CHESS_ACTS_PER_HOUR = 60;
 const CM_CHESS_PHOTOS_PER_HOUR = 30;
+const CM_CHESS_PGN_PER_HOUR = 60;
 
 function cm_chess_api_game(array $body, array $auth): int {
     $g = $body['game'] ?? null;
@@ -70,6 +74,19 @@ if (!defined('TESTING')) {
             $out[$side] = $src !== '' ? TG_SITE . $src : null;
         }
         json_out($out);
+        exit;
+    }
+
+    if (($body['pgn'] ?? null) === true) {
+        if (!rate_limit_allow('cm_chess_pgn', (string)$uid, CM_CHESS_PGN_PER_HOUR, 3600, time())) {
+            json_out(['ok' => false, 'error' => 'rate'], 429);
+            exit;
+        }
+        if ($g['status'] !== 'done') {
+            json_out(['ok' => false, 'error' => 'on'], 409);
+            exit;
+        }
+        json_out(['ok' => true, 'pgn' => cm_chess_pgn($pdo, $g, (string)($cfg['tg_bot_name'] ?? '')), 'file' => 'chess-' . $g['id'] . '.pgn']);
         exit;
     }
 
