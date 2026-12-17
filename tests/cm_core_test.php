@@ -16,7 +16,25 @@ test('ошибки Telegram по смыслу', function () {
     assert_eq('no_rights', cm_tg_error(['ok' => false, 'description' => 'Bad Request: CHAT_ADMIN_REQUIRED']));
     assert_eq('need_supergroup', cm_tg_error(['ok' => false, 'description' => 'Bad Request: method is available only for supergroups']));
     assert_eq('not_member', cm_tg_error(['ok' => false, 'description' => 'Bad Request: user not found']));
-    assert_eq('tg_failed', cm_tg_error(null));
+    assert_eq('not_member', cm_tg_error(['ok' => false, 'description' => 'Bad Request: USER_NOT_PARTICIPANT']));
+    assert_eq('tg_flood', cm_tg_error(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests: retry after 7', 'parameters' => ['retry_after' => 7]]));
+    assert_eq('tg_timeout', cm_tg_error(null));
+    assert_eq('', cm_tg_why());
+    assert_eq('tg_failed', cm_tg_error(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: USER_ID_INVALID']));
+    assert_eq('USER_ID_INVALID', cm_tg_why());
+    assert_eq('', cm_tg_error(['ok' => true]));
+    assert_eq('', cm_tg_why());
+});
+
+test('повтор вызова: только когда ответа не было', function () {
+    $n = 0;
+    $send = function (string $m, array $p) use (&$n): ?array { $n++; return $n === 1 ? null : ['ok' => true, 'result' => true]; };
+    assert_eq(true, cm_ok(cm_tg_again($send, 'restrictChatMember', [])));
+    assert_eq(2, $n);
+    $n = 0;
+    $deny = function (string $m, array $p) use (&$n): ?array { $n++; return ['ok' => false, 'description' => 'Bad Request: CHAT_ADMIN_REQUIRED']; };
+    assert_eq('no_rights', cm_tg_error(cm_tg_again($deny, 'restrictChatMember', [])));
+    assert_eq(1, $n);
 });
 
 test('бюджет: не больше 15 сообщений в минуту на группу', function () {

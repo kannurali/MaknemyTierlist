@@ -495,7 +495,7 @@ function cm_target(PDO $pdo, array $msg, string &$args, ?string &$why = null): ?
     if ($reply !== null && is_array($reply['from'] ?? null)) {
         $f = $reply['from'];
         return cm_target_full($pdo, ['id' => (int)($f['id'] ?? 0), 'name' => cm_display_name($f), 'is_bot' => !empty($f['is_bot']),
-                'msg_id' => (int)($reply['message_id'] ?? 0)]);
+                'msg_id' => (int)($reply['message_id'] ?? 0), 'chan' => is_array($reply['sender_chat'] ?? null)]);
     }
     $text = (string)($msg['text'] ?? '');
     foreach ((array)($msg['entities'] ?? []) as $e) {

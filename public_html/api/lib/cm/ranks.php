@@ -71,6 +71,7 @@ function cm_exempt(array $ctx, int $userId): bool {
 
 // Можно ли наказать/понизить цель. '' — можно, иначе ключ текста.
 function cm_can_touch(array $ctx, array $t): string {
+    if (!empty($t['chan'])) { return 'target_channel'; }
     if (!empty($t['is_bot'])) { return 'target_bot'; }
     if ((int)$t['id'] === (int)$ctx['actor']) { return 'target_self'; }
     if (cm_is_tg_admin($ctx, (int)$t['id'])) { return 'target_admin'; }

@@ -4,13 +4,14 @@
 // «Бито», cheat mode (any card goes, nobody else sees a hint), catching (honest card and a
 // caught cheater), the grace pause, every end (fool / draw / gave / closed), «Ещё раз», a
 // spectator, the room chat, errors (no Telegram, empty initData, 403, 404, 409, 429,
-// network), 320-430 px with 8 players and 6 pairs, the light theme, reduced motion and the
-// card in the games menu. Screenshots go to tools/out/durak-shots.
+// network), 320-430 px with 8 players and 6 pairs, the light theme, reduced motion, the
+// card in the games menu and the compositor (raster: in a quiet game nothing repaints the
+// page every frame — a ticking ring did that and Android WebView tore the table into stripes). Screenshots go to tools/out/durak-shots.
 // telegram-web-app.js is a stub that records calls, the page gets the site's Telegram CSP
 // from public_html/.htaccess and /api/cm_durak.php is answered by page.route from a small
 // durak engine in this file, so no real room is touched.
 //
-//   node tools/check-tg-durak-ui.mjs [static,lobby,rules,two,eight,attack,defend,drag,throw,flip,take,bito,cheat,catch,grace,end,rematch,watch,chat,errors,notg,widths,light,motion,menu] [http://127.0.0.1:9613] [out-dir]
+//   node tools/check-tg-durak-ui.mjs [static,lobby,rules,two,eight,attack,defend,drag,throw,flip,take,bito,cheat,catch,grace,end,rematch,watch,chat,errors,notg,widths,light,motion,menu,raster] [http://127.0.0.1:9613] [out-dir]
 //   node tools/check-tg-durak-ui.mjs bake      re-bakes public_html/assets/durak/*.webp from the approved mockup
 //
 // Needs a PHP server over public_html (php -S 127.0.0.1:9613 -t public_html) and Playwright
@@ -22,7 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
 const PUB = path.join(ROOT, 'public_html');
-const ALL = 'static,lobby,rules,two,eight,attack,defend,drag,throw,flip,take,bito,cheat,catch,grace,end,rematch,watch,chat,errors,notg,widths,light,motion,menu';
+const ALL = 'static,lobby,rules,two,eight,attack,defend,drag,throw,flip,take,bito,cheat,catch,grace,end,rematch,watch,chat,errors,notg,widths,light,motion,menu,raster';
 const want = new Set((process.argv[2] || ALL).split(','));
 const ORIGIN = process.argv[3] || 'http://127.0.0.1:9613';
 const OUT = path.resolve(process.argv[4] || path.join(HERE, 'out', 'durak-shots'));
@@ -1432,6 +1433,38 @@ if (want.has('menu')) {
     await p.locator('.tgm-durak').screenshot({ path: path.join(OUT, `durak-menu-card-${w}-${scheme}.png`) });
     check(`menu ${w} ${scheme}: no console errors`, errs.length === 0, errs);
     check(`menu ${w} ${scheme}: no CSP violations`, (await csp(p)).length === 0, await csp(p));
+    await ctx.close();
+  }
+}
+
+if (want.has('raster')) {
+  for (const [name, fix] of [['def2', FIX.def2], ['big8', FIX.big8]]) {
+    const { ctx, p, errs } = await open({ viewport: { width: 360, height: 700 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }, { game: fix });
+    await p.waitForTimeout(1200);
+    const cdp = await ctx.newCDPSession(p);
+    let tree = [];
+    cdp.on('LayerTree.layerTreeDidChange', e => { if (e.layers) { tree = e.layers; } });
+    await cdp.send('LayerTree.enable');
+    const ev = [];
+    cdp.on('Tracing.dataCollected', e => { for (const x of e.value) { ev.push(x); } });
+    const done = new Promise(res => cdp.once('Tracing.tracingComplete', res));
+    await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'] }, transferMode: 'ReportEvents' });
+    await p.waitForTimeout(3000);
+    await cdp.send('Tracing.end');
+    await done;
+    const big = tree.filter(l => l.drawsContent && l.width * l.height >= 360 * 700 / 2).map(l => String(l.layerId));
+    const tiles = {};
+    for (const x of ev) {
+      if (x.name !== 'RasterTask') { continue; }
+      const id = String(((x.args || {}).tileData || {}).layerId);
+      tiles[id] = (tiles[id] || 0) + 1;
+    }
+    const rootTiles = big.reduce((t, id) => t + (tiles[id] || 0), 0);
+    const paints = ev.filter(x => x.name === 'Paint').length;
+    const mb = tree.filter(l => l.drawsContent).reduce((t, l) => t + l.width * l.height * 9 * 4, 0) / 1048576;
+    check(`raster ${name}: the timer ring does not re-raster the page (page tiles in 3 s ≤ 12, paints ≤ 60)`, big.length > 0 && rootTiles <= 12 && paints <= 60, { rootTiles, paints, tiles, big });
+    check(`raster ${name}: composited layers stay small (≤ 16 MB at 3x)`, mb <= 16, { mb: Math.round(mb * 10) / 10, layers: tree.filter(l => l.drawsContent).map(l => Math.round(l.width) + 'x' + Math.round(l.height)) });
+    await clean(p, errs, 'raster ' + name);
     await ctx.close();
   }
 }

@@ -19,14 +19,14 @@ function cm_mute_perms(bool $can): array {
  */
 function cm_punish_tg(callable $send, int $chatId, int $userId, string $kind, int $until): ?array {
     if ($kind === 'mute') {
-        return $send('restrictChatMember', ['chat_id' => $chatId, 'user_id' => $userId,
+        return cm_tg_again($send, 'restrictChatMember', ['chat_id' => $chatId, 'user_id' => $userId,
             'permissions' => cm_mute_perms(false), 'use_independent_chat_permissions' => false, 'until_date' => $until]);
     }
     if ($kind === 'ban' || $kind === 'kick') {
-        $res = $send('banChatMember', ['chat_id' => $chatId, 'user_id' => $userId,
+        $res = cm_tg_again($send, 'banChatMember', ['chat_id' => $chatId, 'user_id' => $userId,
             'until_date' => $kind === 'ban' ? $until : 0, 'revoke_messages' => false]);
         if ($kind === 'kick' && cm_ok($res)) {
-            $send('unbanChatMember', ['chat_id' => $chatId, 'user_id' => $userId, 'only_if_banned' => true]);
+            cm_tg_again($send, 'unbanChatMember', ['chat_id' => $chatId, 'user_id' => $userId, 'only_if_banned' => true]);
         }
         return $res;
     }
@@ -67,10 +67,10 @@ function cm_lift(array $ctx, int $userId, string $kind, int $byId): string {
     $chats = cm_scope_own_first($ctx);
     foreach ($chats as $cid) {
         if ($kind === 'mute') {
-            $res = ($ctx['send'])('restrictChatMember', ['chat_id' => $cid, 'user_id' => $userId,
+            $res = cm_tg_again($ctx['send'], 'restrictChatMember', ['chat_id' => $cid, 'user_id' => $userId,
                 'permissions' => cm_mute_perms(true), 'use_independent_chat_permissions' => false]);
         } else {
-            $res = ($ctx['send'])('unbanChatMember', ['chat_id' => $cid, 'user_id' => $userId, 'only_if_banned' => true]);
+            $res = cm_tg_again($ctx['send'], 'unbanChatMember', ['chat_id' => $cid, 'user_id' => $userId, 'only_if_banned' => true]);
         }
         $err = cm_tg_error($res);
         if ($err !== '' && $cid === $chatId) { return $err; }
