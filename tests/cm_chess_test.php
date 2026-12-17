@@ -658,4 +658,218 @@ test('туман: pre-move — ход короля под бой из цепоч
     assert_eq(['', 'f7g6', 'Kg6', 'w'], [$err, $g['moves'][5], $g['san'][5], cm_chess_turn($g)], 'g6 бьют пешка f5 и ферзь g4');
 });
 
+// --------------------------------------------------------------------------
+//  Время ходов и PGN
+// --------------------------------------------------------------------------
+
+// Ходы PGN одной строкой, без тегов и переносов.
+function chs_pgn_moves(string $pgn): string {
+    $parts = explode("\n\n", $pgn, 2);
+    return trim(str_replace("\n", ' ', $parts[1] ?? ''));
+}
+
+test('время ходов: сколько думал и что на часах после хода, первые ходы часов не тратят', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    chs_play($pdo, $id, 7, 'e2e4', CHS_T0 + 4200);
+    chs_play($pdo, $id, 20, 'e7e5', CHS_T0 + 5000);
+    chs_play($pdo, $id, 7, 'g1f3', CHS_T0 + 7500);
+    [, $g] = chs_play($pdo, $id, 20, 'b8c6', CHS_T0 + 7600);
+    assert_eq(['4200/600000', '800/600000', '2500/597500', '100/599900'], $g['times']);
+    assert_eq([597500, 599900], [$g['white_ms'], $g['black_ms']], 'часы в записи — те же, что у партии');
+});
+
+test('время ходов: ход цепочки pre-move — с пометкой p', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    chs_pre($pdo, $id, 20, 'b8c6', $t + 500);
+    [, $g] = chs_play($pdo, $id, 7, 'g1f3', $t + 3000);
+    assert_eq(['3000/597000', CM_CHESS_PRE_MS . 'p/' . (600000 - CM_CHESS_PRE_MS)], array_slice($g['times'], 2));
+    assert_eq(['ms' => 100, 'pre' => true, 'clock' => 599900], cm_chess_time($g['times'][3]));
+    assert_eq(null, cm_chess_time('-'));
+});
+
+test('время ходов: партия начата до миграции — у прежних ходов «-»', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    $pdo->exec('UPDATE cm_chess SET times = NULL');
+    [, $g] = chs_play($pdo, $id, 7, 'g1f3', $t + 2000);
+    assert_eq(['-', '-', '2000/598000'], $g['times']);
+    $pgn = cm_chess_pgn($pdo, $g, CM_BOT);
+    assert_eq('1. e4 e5 2. Nf3 {[%clk 0:09:58.0] [%emt 0:00:02.0]} *', chs_pgn_moves($pgn), 'время только там, где оно есть');
+});
+
+test('время ходов: без колонки times ходы идут как раньше, PGN без времени', function () {
+    $pdo = cm_test_pdo();
+    $pdo->exec('DROP TABLE cm_chess');
+    $pdo->exec("CREATE TABLE cm_chess (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, white_id INTEGER NOT NULL,
+        black_id INTEGER NOT NULL, base_ms INTEGER NOT NULL, white_ms INTEGER NOT NULL, black_ms INTEGER NOT NULL,
+        fen TEXT NOT NULL, moves TEXT NOT NULL, san TEXT NOT NULL, turn_at INTEGER NOT NULL,
+        due_at INTEGER NOT NULL DEFAULT 0, draw_by TEXT NOT NULL DEFAULT '', msg_id INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'on', result TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+        rev INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, premove TEXT NOT NULL DEFAULT '')");
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    chs_moves($pdo, $id, ['f2f3', 'e7e5', 'g2g4', 'd8h4']);
+    $g = cm_chess_get($pdo, $id);
+    assert_eq([false, [], '0-1'], [$g['times_on'], $g['times'], $g['result']]);
+    assert_eq('1. f3 e5 2. g4 Qh4# 0-1', chs_pgn_moves(cm_chess_pgn($pdo, $g, CM_BOT)));
+});
+
+test('PGN: теги, ходы с [%clk] и [%emt], итог; строки не длиннее 80', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    chs_moves($pdo, $id, ['f2f3', 'e7e5', 'g2g4', 'd8h4']);
+    $pgn = cm_chess_pgn($pdo, cm_chess_get($pdo, $id), CM_BOT);
+    $head = implode("\n", [
+        '[Event "Шахматы · партия №' . $id . '"]',
+        '[Site "https://t.me/' . CM_BOT . '?startapp=ch' . $id . '"]',
+        '[Date "' . gmdate('Y.m.d', CM_NOW) . '"]',
+        '[Round "-"]',
+        '[White "U7 (@user7)"]',
+        '[Black "Петя (@petya)"]',
+        '[Result "0-1"]',
+        '[UTCDate "' . gmdate('Y.m.d', CM_NOW) . '"]',
+        '[UTCTime "' . gmdate('H:i:s', CM_NOW) . '"]',
+        '[TimeControl "600"]',
+        '[Termination "Normal"]',
+    ]);
+    assert_eq($head . "\n\n", substr($pgn, 0, strlen($head) + 2));
+    assert_eq('1. f3 {[%clk 0:10:00.0] [%emt 0:00:01.0]} 1... e5 {[%clk 0:10:00.0] [%emt 0:00:01.0]} '
+        . '2. g4 {[%clk 0:09:59.0] [%emt 0:00:01.0]} 2... Qh4# {[%clk 0:09:59.0] [%emt 0:00:01.0]} 0-1', chs_pgn_moves($pgn));
+    assert_eq("\n", substr($pgn, -1));
+    foreach (explode("\n", $pgn) as $line) {
+        assert_true(strlen($line) <= 80, 'строка длиннее 80: ' . $line);
+        assert_eq(substr_count($line, '{'), substr_count($line, '}'), 'комментарий разорван: ' . $line);
+    }
+});
+
+test('PGN: часы до десятых, причина конца, ничья и отмена, кавычки в имени', function () {
+    assert_eq(['0:00:00.0', '0:00:01.2', '0:10:00.0', '1:02:03.5'],
+        array_map('cm_chess_pgn_clock', [0, 1234, 599960, 3723456]));
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    cm_person($pdo, 20, 'petya', 'Петя "Ферзь"');
+    $id = chs_start($pdo, $log);
+    $pdo->exec("UPDATE cm_users SET username = '' WHERE user_id = 20");
+    chs_act($pdo, $id, 7, 'resign', CHS_T0 + 1000);
+    $pgn = cm_chess_pgn($pdo, cm_chess_get($pdo, $id), '');
+    $bs = chr(92);
+    assert_true(strpos($pgn, '[Black "Петя ' . $bs . '"Ферзь' . $bs . '""]') !== false, 'кавычки экранированы, ника нет');
+    assert_true(strpos($pgn, '[Site "?"]') !== false, 'бот без имени — Site неизвестен');
+    assert_true(strpos($pgn, '[Result "*"]') !== false && strpos($pgn, '[Termination "Abandoned"]') !== false, 'отмена');
+    assert_eq('*', chs_pgn_moves($pgn));
+    $pdo = cm_test_pdo();
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    chs_act($pdo, $id, 7, 'draw', $t + 100);
+    [, $g] = chs_act($pdo, $id, 20, 'draw_yes', $t + 200);
+    assert_true(strpos(cm_chess_pgn($pdo, $g, CM_BOT), '[Result "1/2-1/2"]') !== false, 'ничья');
+    $pdo = cm_test_pdo();
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    $t = chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    $done = cm_chess_due($pdo, cm_chess_get($pdo, $id), $t + 600000);
+    $pgn = cm_chess_pgn($pdo, $done, CM_BOT);
+    assert_true(strpos($pgn, '[Result "0-1"]') !== false && strpos($pgn, '[Termination "Time forfeit"]') !== false, 'время');
+});
+
+test('PGN: 960 — Variant, SetUp и FEN расстановки; туман — Variant «Fog of War»', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start960($pdo, $log, 'шахматы 960 @petya', [0, 518]);
+    $g = cm_chess_get($pdo, $id);
+    $pgn = cm_chess_pgn($pdo, $g, CM_BOT);
+    assert_true(strpos($pgn, '[Variant "Chess960"]' . "\n" . '[SetUp "1"]' . "\n" . '[FEN "' . $g['start_fen'] . '"]') !== false, '960');
+    assert_true(strpos($pgn, '[Event "Шахматы 960 · партия №') !== false);
+    $pdo = cm_test_pdo();
+    chs_people($pdo);
+    $id = chs_start($pdo, $log, 'шахматы туман @petya');
+    $pgn = cm_chess_pgn($pdo, cm_chess_get($pdo, $id), CM_BOT);
+    assert_true(strpos($pgn, '[Variant "Fog of War"]') !== false && strpos($pgn, '[SetUp') === false, 'туман');
+});
+
+// Сообщение партии, на которое отвечают «пгн».
+function chs_game_msg(array $g): array {
+    return ['reply_to_message' => ['message_id' => $g['msg_id'], 'date' => CM_NOW,
+        'chat' => ['id' => CM_CHAT, 'type' => 'supergroup'], 'from' => ['id' => 999, 'is_bot' => true, 'first_name' => 'Bot'],
+        'text' => 'Шахматы']];
+}
+
+test('«пгн» ответом на партию — файл chess-<id>.pgn с записью и временем', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    chs_moves($pdo, $id, ['f2f3', 'e7e5', 'g2g4', 'd8h4']);
+    $g = cm_chess_get($pdo, $id);
+    $file = null;
+    $body = null;
+    $answers = ['sendDocument' => function ($p) use (&$file, &$body) {
+        $file = basename($p['_files']['document']);
+        $body = file_get_contents($p['_files']['document']);
+        return ['ok' => true, 'result' => ['message_id' => 9000]];
+    }];
+    $ctx = cm_ctx_for($pdo, $log, 30, '', chs_game_msg($g), $answers);
+    cm_do($ctx, 'пгн');
+    $d = cm_calls($log, 'sendDocument');
+    assert_eq(1, count($d));
+    assert_eq('chess-' . $id . '.pgn', $file);
+    assert_eq(cm_chess_pgn($pdo, $g, CM_BOT), $body, 'в файле — PGN партии');
+    assert_eq('♟ Партия №' . $id . ': U7 — Петя, 0-1. У каждого хода — время на раздумье [%emt] и часы [%clk]. Разбор с временем: lichess.org/paste.', $d[0][1]['caption']);
+    assert_eq([$ctx['msg']['message_id'], CM_CHAT], [$d[0][1]['reply_parameters']['message_id'], $d[0][1]['chat_id']]);
+    assert_eq(false, file_exists($d[0][1]['_files']['document']), 'временный файл стёрт');
+    assert_eq(false, is_dir(dirname($d[0][1]['_files']['document'])), 'и его папка');
+    cm_do(cm_ctx_for($pdo, $log, 30, '', [], $answers), 'pgn ' . $id);
+    assert_eq(2, count(cm_calls($log, 'sendDocument')), 'по номеру партии');
+});
+
+test('«пгн»: партия идёт — «ещё идёт», чужой чат и мимо — подсказка', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    chs_moves($pdo, $id, ['e2e4', 'e7e5']);
+    cm_do(cm_ctx_for($pdo, $log, 30, '', chs_game_msg(cm_chess_get($pdo, $id))), 'пгн');
+    assert_eq(cm_t('chess_pgn_on'), cm_last_text($log));
+    cm_do(cm_ctx_for($pdo, $log, 30, '', ['reply_to_message' => cm_gmsg(20, 'го')]), 'пгн');
+    assert_eq(cm_t('chess_pgn_none'), cm_last_text($log), 'ответ не на партию');
+    cm_do(cm_ctx_for($pdo, $log, 30), 'пгн');
+    assert_eq(cm_t('chess_pgn_none'), cm_last_text($log), 'без ответа и номера');
+    $pdo->exec('UPDATE cm_chess SET chat_id = -100999');
+    cm_do(cm_ctx_for($pdo, $log, 30), 'пгн ' . $id);
+    assert_eq(cm_t('chess_pgn_none'), cm_last_text($log), 'партия другого чата');
+    assert_eq([], cm_calls($log, 'sendDocument'));
+});
+
+test('«пгн» без префикса: ответом или с номером — команда, в речи — нет', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    chs_people($pdo);
+    $id = chs_start($pdo, $log);
+    chs_moves($pdo, $id, ['f2f3', 'e7e5', 'g2g4', 'd8h4']);
+    $g = cm_chess_get($pdo, $id);
+    $send = cm_rec($log);
+    cm_handle_update($pdo, cm_cfg(), $send, ['update_id' => 1, 'message' => cm_gmsg(30, 'пгн', chs_game_msg($g))], CM_NOW);
+    cm_handle_update($pdo, cm_cfg(), $send, ['update_id' => 2, 'message' => cm_gmsg(30, 'PGN №' . $id)], CM_NOW);
+    assert_eq(2, count(cm_calls($log, 'sendDocument')));
+    cm_handle_update($pdo, cm_cfg(), $send, ['update_id' => 3, 'message' => cm_gmsg(30, 'пгн это что такое')], CM_NOW);
+    assert_eq(2, count(cm_calls($log, 'sendDocument')), 'речь');
+});
+
 run_tests();

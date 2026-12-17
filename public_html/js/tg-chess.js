@@ -130,7 +130,14 @@
     penBye: "Карандаш выключен — снова можно ходить",
     preSq: ", предварительный ход",
     preNote: "Предходов в очереди: ",
-    preHint: " · нажмите на пустую клетку, чтобы снять"
+    preHint: " · нажмите на пустую клетку, чтобы снять",
+    pgn: "PGN",
+    pgnName: "Запись партии в PGN со временем каждого хода",
+    pgnTitle: "Запись партии (PGN)",
+    pgnNote: "У каждого хода — время на раздумье [%emt] и часы после хода [%clk]. Вставьте запись в lichess.org/paste: разбор покажет время ходов.",
+    pgnCopy: "Скопировать",
+    pgnCopied: "Скопировано",
+    pgnSelect: "Не вышло скопировать само — выделите текст и скопируйте вручную."
   };
 
   var B = {
@@ -193,7 +200,8 @@
   var movesKey = "";
   var toastTimer = 0;
   var busyAct = "";
-  var snd = { ctx: null, out: null, noise: null, off: false };
+  var pgnText = "";
+  var snd ={ ctx: null, out: null, noise: null, off: false };
   var sounded = -1;
   var live = false;
   var lowSaid = false;
@@ -1759,10 +1767,16 @@
       return;
     }
     if (st.status === "done") {
+      var pg = btn("tc-btn is-pgn", T.pgn);
+      pg.setAttribute("aria-label", T.pgnName);
+      pg.title = T.pgnName;
+      if (busyAct === "pgn") { pg.disabled = true; pg.classList.add("is-busy"); }
+      pg.addEventListener("click", openPgn);
       var r = btn("tc-btn", T.result);
       r.addEventListener("click", function () { showEnd(false); });
       var c = btn("tc-btn is-main", T.close);
       c.addEventListener("click", closeApp);
+      ui.actions.appendChild(pg);
       ui.actions.appendChild(r);
       ui.actions.appendChild(c);
       return;
@@ -1853,6 +1867,106 @@
     back.appendChild(card);
     root.appendChild(back);
     no.focus();
+  }
+
+  function openPgn() {
+    if (busyAct || !st || st.status !== "done") { return; }
+    if (pgnText) { showPgn(pgnText); return; }
+    busyAct = "pgn";
+    renderActions();
+    function idle() {
+      busyAct = "";
+      actKey = "";
+      renderActions();
+    }
+    post({ pgn: true }).then(function (res) {
+      idle();
+      var j = res.data;
+      if (res.status === 200 && j.ok === true && typeof j.pgn === "string" && j.pgn) {
+        pgnText = j.pgn;
+        showPgn(pgnText);
+        return;
+      }
+      toast(res.status === 429 || j.error === "rate" ? T.rate : T.fail);
+    }, function () {
+      idle();
+      toast(T.fail);
+    });
+  }
+
+  function showPgn(text) {
+    var back = el("div", "tc-dlg");
+    var card = el("div", "tc-dlg-card tc-pgn");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+    var h = el("p", "tc-dlg-t", T.pgnTitle);
+    h.id = "tc-pgn-t";
+    card.setAttribute("aria-labelledby", "tc-pgn-t");
+    var area = el("textarea", "tc-pgn-text");
+    area.readOnly = true;
+    area.spellcheck = false;
+    area.value = text;
+    area.setAttribute("aria-labelledby", "tc-pgn-t");
+    var note = el("p", "tc-pgn-note", T.pgnNote);
+    var row = el("div", "tc-dlg-btns");
+    var no = btn("tc-btn", T.close);
+    var yes = btn("tc-btn is-main", T.pgnCopy);
+    var prev = document.activeElement;
+    var copied = 0;
+    function close() {
+      clearTimeout(copied);
+      drop(back);
+      document.removeEventListener("keydown", onKey);
+      var to = prev && prev !== document.body && prev.isConnected ? prev : (ui && ui.actions.querySelector(".is-pgn"));
+      if (to && to.focus) { call(function () { to.focus(); }); }
+    }
+    function onKey(e) { if (e.key === "Escape") { close(); } }
+    function done(ok) {
+      if (!ok) {
+        note.textContent = T.pgnSelect;
+        call(function () { area.focus(); area.setSelectionRange(0, text.length); });
+        return;
+      }
+      haptic("note", "success");
+      yes.textContent = T.pgnCopied;
+      clearTimeout(copied);
+      copied = setTimeout(function () { yes.textContent = T.pgnCopy; }, 2000);
+    }
+    no.addEventListener("click", close);
+    yes.addEventListener("click", function () { copyText(area, text, done); });
+    back.addEventListener("click", function (e) { if (e.target === back) { close(); } });
+    document.addEventListener("keydown", onKey);
+    row.appendChild(no);
+    row.appendChild(yes);
+    card.appendChild(h);
+    card.appendChild(area);
+    card.appendChild(note);
+    card.appendChild(row);
+    back.appendChild(card);
+    root.appendChild(back);
+    yes.focus();
+  }
+
+  function copyText(area, text, done) {
+    function legacy() {
+      var ok = false;
+      call(function () {
+        area.focus();
+        area.setSelectionRange(0, text.length);
+        ok = document.execCommand("copy") === true;
+      });
+      return ok;
+    }
+    var cb = navigator.clipboard;
+    var p = null;
+    if (cb && typeof cb.writeText === "function") {
+      try { p = cb.writeText(text); } catch (e) { p = null; }
+    }
+    if (p && typeof p.then === "function") {
+      p.then(function () { done(true); }, function () { done(legacy()); });
+      return;
+    }
+    done(legacy());
   }
 
   function act(name) {
