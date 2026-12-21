@@ -1,7 +1,7 @@
 <?php
 // Ферма монет: «ферма» раз в 4 часа даёт от 10 до 160 🪙, чаще всего около 50.
-// Монеты пока ни на что не тратятся (решение владельца 08.11.2026: «пусть
-// собирается»). Кошелёк один на человека во всех чатах Макнеми, как анкета.
+// Тратят монеты в «Лаборатории» (lab.php), там же ферму собирает экран.
+// Кошелёк один на человека во всех чатах Макнеми, как анкета.
 // Таблица — docs/migrations/2026-11-08-cm-coins.sql; пока её нет, команды
 // отвечают «ещё не настроено».
 
@@ -64,27 +64,33 @@ function cm_wait_text(int $secs): string {
 }
 
 /**
- * Сбор. Строка кошелька — заранее (INSERT, а если уже есть — ключ глушим),
- * потом одно UPDATE с условием «4 часа прошло»: двойное нажатие подряд не
- * соберёт дважды — второе UPDATE не найдёт строку. Ответ об урожае постоянный,
- * «ещё растёт» — временный.
+ * Сбор: сколько монет собрано или 0 — рано. Строка кошелька — заранее (INSERT,
+ * а если уже есть — ключ глушим), потом одно UPDATE с условием «4 часа прошло»:
+ * двойное нажатие подряд не соберёт дважды — второе UPDATE не найдёт строку.
+ * $u — случайное для cm_farm_amount.
  */
-function cm_cmd_farm(array $ctx, array $cmd): void {
-    if (!cm_need_coins($ctx)) { return; }
-    $pdo = $ctx['pdo'];
-    $me = (int)$ctx['actor'];
-    $now = (int)$ctx['now'];
+function cm_farm_take(PDO $pdo, int $me, int $now, int $u): int {
     try {
         $pdo->prepare('INSERT INTO cm_coins (user_id, coins, farms, farm_at) VALUES (:u, 0, 0, 0)')->execute([':u' => $me]);
     } catch (PDOException $e) {
         // кошелёк уже есть
     }
-    $n = cm_farm_amount(cm_rand($ctx, 0, 1000000));
+    $n = cm_farm_amount($u);
     $st = $pdo->prepare('UPDATE cm_coins SET coins = coins + :n, farms = farms + 1, farm_at = :t
         WHERE user_id = :u AND farm_at <= :edge');
     $st->execute([':n' => $n, ':t' => $now, ':u' => $me, ':edge' => $now - CM_FARM_EVERY]);
+    return $st->rowCount() > 0 ? $n : 0;
+}
+
+// Ответ об урожае постоянный, «ещё растёт» — временный.
+function cm_cmd_farm(array $ctx, array $cmd): void {
+    if (!cm_need_coins($ctx)) { return; }
+    $pdo = $ctx['pdo'];
+    $me = (int)$ctx['actor'];
+    $now = (int)$ctx['now'];
+    $n = cm_farm_take($pdo, $me, $now, cm_rand($ctx, 0, 1000000));
     $w = cm_coins_get($pdo, $me);
-    if ($st->rowCount() === 0) {
+    if ($n === 0) {
         cm_reply($ctx, cm_t('farm_wait', ['left' => cm_wait_text($w['farm_at'] + CM_FARM_EVERY - $now),
             'coins' => cm_coins_text($w['coins'])]));
         return;

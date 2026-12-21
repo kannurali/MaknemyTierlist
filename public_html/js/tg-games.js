@@ -85,6 +85,11 @@
     durakLead: "до 8 игроков, колода 36 или 52, 30\u00a0секунд на\u00a0ход",
     durakDesc: "Открой комнату в\u00a0чате группы словом",
     durakWord: "дурак",
+    lab: "Лаборатория",
+    labLead: "Вырасти свой вирус и\u00a0зарази весь чат",
+    labPlay: "Открыть лабораторию",
+    labDesc: "Заражай в\u00a0чате: ответь на\u00a0сообщение словом",
+    labWord: "заразить",
     winForms: ["победа", "победы", "побед"],
     play: "Играть",
     top: "Топ",
@@ -237,6 +242,7 @@
     return g === "snake" ? LEVELS[state.level].key : "blocks";
   }
   function startKey(g) {
+    if (g === "lab") { return "lab"; }
     return g === "chess" ? "chessbot" : keyOf(g);
   }
   function dataOf(g) {
@@ -1558,6 +1564,45 @@
     return card;
   }
 
+  function buildLab() {
+    var card = el("section", "tgm-card tgm-lab");
+    card.setAttribute("aria-labelledby", "tgm-t-lab");
+    var art = el("div", "tgm-art tgm-lab-art");
+    var img = el("img", "tgm-lab-dish");
+    img.src = "assets/lab/card.webp?v=1";
+    img.alt = "";
+    img.width = 208;
+    img.height = 208;
+    img.decoding = "async";
+    img.setAttribute("aria-hidden", "true");
+    art.appendChild(img);
+    var cap = el("div", "tgm-cap");
+    var h = el("h2", "tgm-name", T.lab);
+    h.id = "tgm-t-lab";
+    cap.appendChild(h);
+    cap.appendChild(el("p", "tgm-desc", T.labLead));
+    art.appendChild(cap);
+    card.appendChild(art);
+    var bodyEl = el("div", "tgm-body");
+    var btns = el("div", "tgm-btns");
+    var play = button("tgm-btn tgm-btn-main tgm-play");
+    play.appendChild(svgIcon(ICONS.play, "tgm-ico-play"));
+    play.appendChild(el("span", "", T.labPlay));
+    play.addEventListener("click", function () { launch("lab", play); });
+    btns.appendChild(play);
+    bodyEl.appendChild(btns);
+    var p = el("p", "tgm-chess-how");
+    p.appendChild(document.createTextNode(T.labDesc + " "));
+    var word = el("span", "tgm-word");
+    word.appendChild(el("span", "tgm-q", "\u00ab"));
+    word.appendChild(document.createTextNode(T.labWord));
+    word.appendChild(el("span", "tgm-q", "\u00bb"));
+    p.appendChild(word);
+    bodyEl.appendChild(p);
+    card.appendChild(bodyEl);
+    return card;
+  }
+
   function buildSheet() {
     var wrap = el("div", "tgm-sheet");
     wrap.hidden = true;
@@ -1638,6 +1683,7 @@
     col.appendChild(buildGame("snake"));
     col.appendChild(buildGame("blocks"));
     col.appendChild(buildChess());
+    col.appendChild(buildLab());
     col.appendChild(buildCheckers());
     col.appendChild(buildMafia());
     col.appendChild(buildSea());

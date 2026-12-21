@@ -950,12 +950,16 @@ test('разделы сайта: слова, ссылки, пути и меню 
     }
     assert_eq(['chessbot', ''], [tg_app_kind('chessbot'), tg_app_level('chessbot')]);
     assert_eq('', tg_page_path('chessbot'), 'доску рисует само мини-приложение');
+    foreach (['Лаб', 'лаборатория', '/lab@MaknemyBot'] as $w) {
+        assert_eq('lab', tg_page_from_text($w, 'MaknemyBot'), "«{$w}» — «Лаборатория»");
+    }
+    assert_eq(['lab', '', ''], [tg_app_kind('lab'), tg_app_level('lab'), tg_page_path('lab')]);
     $log = [];
     tg_setup_webhook(tg_recorder($log), TG_TOKEN);
     $menus = array_values(array_filter($log, function ($c) { return $c[0] === 'setMyCommands'; }));
     assert_eq(3, count($menus), 'личка RU, личка EN, группы');
-    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'games', 'snake', 'blocks', 'stockfish', 'stop'], array_column($menus[0][1]['commands'], 'command'));
-    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'games', 'snake', 'blocks', 'stockfish'], array_column($menus[2][1]['commands'], 'command'));
+    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'games', 'snake', 'blocks', 'stockfish', 'lab', 'stop'], array_column($menus[0][1]['commands'], 'command'));
+    assert_eq(['tierlist', 'stock', 'calc', 'trading', 'news', 'giveaways', 'games', 'snake', 'blocks', 'stockfish', 'lab'], array_column($menus[2][1]['commands'], 'command'));
     assert_eq(['type' => 'all_group_chats'], $menus[2][1]['scope']);
 });
 
