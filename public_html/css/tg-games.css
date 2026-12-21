@@ -1093,6 +1093,34 @@ button { font: inherit; color: inherit; }
   color: #8a6627;
 }
 
+.tgm-lab-art {
+  --lb-a: #072531;
+  --lb-b: #1f7488;
+  background: radial-gradient(150px 150px at calc(100% - 92px) 58%, var(--lb-b), var(--lb-a));
+}
+:root[data-scheme="light"] .tgm-lab-art {
+  --lb-a: #eef5f5;
+  --lb-b: #9fc6cd;
+}
+.tgm-lab-dish {
+  position: absolute;
+  top: -34px;
+  right: -12px;
+  display: block;
+  width: 208px;
+  height: 208px;
+}
+.tgm-lab .tgm-cap {
+  max-width: calc(100% - 180px);
+  min-width: 196px;
+}
+.tgm-lab .tgm-desc {
+  max-width: 142px;
+}
+.tgm-lab .tgm-btns {
+  margin-top: 0;
+}
+
 .tgm-sheet {
   position: fixed;
   inset: 0;
