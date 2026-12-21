@@ -71,7 +71,8 @@ function cm_service_drop(array $ctx): void {
  *     от имени чужого канала — только удаляем (канал не замутить);
  *  1. запомнить автора; его ник ждёт бана (punish.php, cm_ban_nick_hit) — бан;
  *  2. спамер из базы — бан;
- *  3. +1 сообщение в статистику (этап 2, stats.php);
+ *  3. +1 сообщение в статистику (этап 2, stats.php); ответ больному —
+ *     бросок, не заразится ли автор («Лаборатория», lab.php);
  *  4. ответ «+» / «спасибо» — голос репутации (этап 2, rep.php);
  *  5. команда — выполнить;
  *  6. фильтры по старшинству;
@@ -134,7 +135,10 @@ function cm_on_message(PDO $pdo, array $cfg, callable $send, array $msg, bool $e
         cm_apply_actions($ctx, $uid, (int)($msg['message_id'] ?? 0), cm_trigger_actions($chat, 'spam'), cm_t('reason_spam'), 0);
         return;
     }
-    if (!$edited) { cm_stats_hit($pdo, $chatId, $uid, $now); }
+    if (!$edited) {
+        cm_stats_hit($pdo, $chatId, $uid, $now);
+        cm_lab_spread($ctx);
+    }
     if (!$edited && isset($msg['text'])) {
         if (cm_rep_try($ctx)) { return; }
         $cmd = cm_parse((string)$msg['text'], $ctx['bot']);

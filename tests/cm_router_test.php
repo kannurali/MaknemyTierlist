@@ -506,7 +506,7 @@ test('«игры» — кнопка в меню всех игр, «дк игры
 test('слова разделов у чат-менеджера и у лички — одни и те же', function () {
     $cm = [];
     foreach (CM_COMMANDS as $phrase => $def) {
-        if ($def[0] === 'site') { $cm[] = $phrase; }
+        if ($def[0] === 'site' || $def[0] === 'lab') { $cm[] = $phrase; }
     }
     $words = array_keys(TG_PAGE_WORDS);
     sort($cm);

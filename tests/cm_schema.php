@@ -155,6 +155,18 @@ function cm_sqlite_tables(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_coins (
         user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL DEFAULT 0, farms INTEGER NOT NULL DEFAULT 0,
         farm_at INTEGER NOT NULL DEFAULT 0)");
+    // docs/migrations/2026-12-21-cm-lab.sql
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cm_lab (
+        user_id INTEGER PRIMARY KEY, virus TEXT NOT NULL DEFAULT '', contag INTEGER NOT NULL DEFAULT 1,
+        lethal INTEGER NOT NULL DEFAULT 1, immun INTEGER NOT NULL DEFAULT 1, lab INTEGER NOT NULL DEFAULT 1,
+        tubes INTEGER NOT NULL DEFAULT 3, speed INTEGER NOT NULL DEFAULT 0, used TEXT NOT NULL DEFAULT '[]',
+        muts INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0, hits INTEGER NOT NULL DEFAULT 0,
+        deaths INTEGER NOT NULL DEFAULT 0, off_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cm_lab_ill (
+        user_id INTEGER NOT NULL, owner_id INTEGER NOT NULL, from_id INTEGER NOT NULL, chat_id INTEGER NOT NULL,
+        hop INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ill', checks INTEGER NOT NULL DEFAULT 0,
+        at INTEGER NOT NULL, next_at INTEGER NOT NULL, end_at INTEGER NOT NULL DEFAULT 0,
+        said INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, owner_id))");
     $pdo->exec("CREATE TABLE IF NOT EXISTS tg_links (
         user_id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, tg_name TEXT NOT NULL DEFAULT '',
         lang TEXT NOT NULL DEFAULT 'ru', linked_at INTEGER NOT NULL)");

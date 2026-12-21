@@ -17,8 +17,8 @@
 -- на пару, новая болезнь её переписывает. from_id — кто передал, hop — которая
 -- по счёту передача (0 — пробиркой). checks — сколько часовых проверок прошло,
 -- next_at — следующая. status: ill, died, well. end_at — когда умер или
--- выздоровел: от него 4 часа защиты от этого вируса (0 — без защиты). said —
--- смерть уже названа в сводке чата chat_id.
+-- выздоровел: от него 4 часа защиты от этого вируса (0 — без защиты). said = 0
+-- — смерть ещё не названа в сводке чата chat_id.
 
 CREATE TABLE IF NOT EXISTS cm_lab (
   user_id    BIGINT           NOT NULL PRIMARY KEY,
@@ -50,8 +50,9 @@ CREATE TABLE IF NOT EXISTS cm_lab_ill (
   at       BIGINT UNSIGNED  NOT NULL,
   next_at  BIGINT UNSIGNED  NOT NULL,
   end_at   BIGINT UNSIGNED  NOT NULL DEFAULT 0,
-  said     TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  said     TINYINT UNSIGNED NOT NULL DEFAULT 1,
   PRIMARY KEY (user_id, owner_id),
   KEY idx_owner (owner_id, at),
-  KEY idx_due (status, next_at)
+  KEY idx_due (status, next_at),
+  KEY idx_said (said, chat_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

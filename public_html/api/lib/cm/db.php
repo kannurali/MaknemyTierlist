@@ -404,6 +404,7 @@ function cm_migrate(PDO $pdo, int $old, int $new): void {
         $pk = array_merge($pk, CM_CHAT_TABLES3_PK);
         $rows = array_merge($rows, CM_CHAT_TABLES3_ROWS);
     }
+    if (cm_lab_ready($pdo)) { $rows[] = 'cm_lab_ill'; }
     $pdo->beginTransaction();
     try {
         foreach (array_merge(['cm_chats'], $pk) as $t) {
