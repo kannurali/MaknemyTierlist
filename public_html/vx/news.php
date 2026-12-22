@@ -57,7 +57,7 @@ $vxCard = og_brand_card();
 <link rel="stylesheet" href="css/vx/news.css?v=1" />
 
 <script src="js/auth.js?v=2" fetchpriority="high"></script>
-<script src="js/topbar.js?v=32" defer fetchpriority="high"></script>
+<script src="js/topbar.js?v=33" defer fetchpriority="high"></script>
 </head>
 <body class="vx vx-news">
 

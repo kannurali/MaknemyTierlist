@@ -71,7 +71,7 @@ $vxLd = json_encode([
 <link rel="stylesheet" href="css/vx/tierlist.css?v=3" />
 
 <script src="js/auth.js?v=2" fetchpriority="high"></script>
-<script src="js/topbar.js?v=32" defer fetchpriority="high"></script>
+<script src="js/topbar.js?v=33" defer fetchpriority="high"></script>
 </head>
 <body class="vx vx-tierlist">
 

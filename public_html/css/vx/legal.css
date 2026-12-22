@@ -98,6 +98,6 @@
 
   .vx-lg { padding: 36px 10px 48px; }
   .vx-lg-doc { padding: 24px 18px 28px; font-size: 15px; }
-  .vx-lg-doc h1 { font-size: 30px; }
+  .vx-lg-doc h1 { font-size: min(30px, 5.7vw); overflow-wrap: break-word; }
   .vx-lg-doc h2 { font-size: 19px; }
 }

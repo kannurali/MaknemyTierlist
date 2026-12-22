@@ -564,4 +564,74 @@ test('пользователь сессии несёт знак у ника', fu
     assert_eq(null, roblox_load_user($db, '42')['logo'], 'у остальных знака нет');
 });
 
+// --------------------------------------------------------------------------
+//  Обновление ссылок на аватарки по кругу
+// --------------------------------------------------------------------------
+
+function ra_ava_db(int $people): PDO {
+    $db = new PDO('sqlite::memory:');
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $db->exec("CREATE TABLE users (roblox_id INTEGER PRIMARY KEY, avatar_url TEXT NOT NULL DEFAULT '')");
+    for ($i = 1; $i <= $people; $i++) {
+        $db->exec("INSERT INTO users VALUES ($i, 'https://tr.rbxcdn.com/old$i')");
+    }
+    return $db;
+}
+function ra_ava_url(PDO $db, int $id): string {
+    return (string)$db->query("SELECT avatar_url FROM users WHERE roblox_id = $id")->fetchColumn();
+}
+function ra_ava_get(array &$asked): callable {
+    return function (string $url) use (&$asked): ?array {
+        parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+        $ids = explode(',', $q['userIds']);
+        $asked[] = count($ids);
+        return ['data' => array_map(function ($id) {
+            return ['targetId' => (int)$id, 'state' => 'Completed', 'imageUrl' => 'https://tr.rbxcdn.com/new' . $id];
+        }, $ids)];
+    };
+}
+
+test('аватарки обновляются пачками по кругу, круг не чаще раза в 6 часов', function () {
+    $db = ra_ava_db(130);
+    $file = tempnam(sys_get_temp_dir(), 'ava');
+    $asked = [];
+    $get = ra_ava_get($asked);
+    $now = 1800000000;
+    assert_eq(['checked' => 100, 'updated' => 100], roblox_refresh_avatars($db, $get, $file, $now), 'первая пачка');
+    assert_eq('https://tr.rbxcdn.com/old101', ra_ava_url($db, 101), 'до второй пачки не дошли');
+    assert_eq(['checked' => 30, 'updated' => 30], roblox_refresh_avatars($db, $get, $file, $now + 60), 'вторая');
+    assert_eq('https://tr.rbxcdn.com/new130', ra_ava_url($db, 130), 'последний обновлён');
+    roblox_refresh_avatars($db, $get, $file, $now + 120);
+    assert_eq([100, 30], $asked, 'круг пройден — Roblox не трогаем');
+    assert_eq(['checked' => 100, 'updated' => 0],
+        roblox_refresh_avatars($db, $get, $file, $now + ROBLOX_AVATAR_PERIOD), 'новый круг, менять нечего');
+    unlink($file);
+});
+
+test('негодный ответ Roblox аватарку не портит', function () {
+    $db = ra_ava_db(4);
+    $file = tempnam(sys_get_temp_dir(), 'ava');
+    roblox_refresh_avatars($db, function () {
+        return ['data' => [
+            ['targetId' => 1, 'state' => 'Pending', 'imageUrl' => ''],
+            ['targetId' => 2, 'state' => 'Completed', 'imageUrl' => 'https://evil.example/a.png'],
+            ['targetId' => 99, 'state' => 'Completed', 'imageUrl' => 'https://tr.rbxcdn.com/x'],
+            'мусор',
+        ]];
+    }, $file, 1800000000);
+    for ($i = 1; $i <= 4; $i++) { assert_eq("https://tr.rbxcdn.com/old$i", ra_ava_url($db, $i), "человек $i"); }
+    unlink($file);
+});
+
+test('отказ Roblox: та же пачка ещё дважды, потом следующая', function () {
+    $db = ra_ava_db(130);
+    $file = tempnam(sys_get_temp_dir(), 'ava');
+    $urls = [];
+    $down = function (string $url) use (&$urls): ?array { $urls[] = $url; return null; };
+    for ($i = 0; $i < 4; $i++) { roblox_refresh_avatars($db, $down, $file, 1800000000 + $i * 60); }
+    assert_eq($urls[0], $urls[2], 'три попытки одной пачки');
+    assert_true($urls[3] !== $urls[0], 'четвёртая — уже следующая');
+    unlink($file);
+});
+
 run_tests();

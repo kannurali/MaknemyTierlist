@@ -434,6 +434,11 @@
       img.setAttribute("aria-hidden", "true");
 
       img.referrerPolicy = "no-referrer";
+      var icon = Array.prototype.slice.call(btn.childNodes);
+      img.addEventListener("error", function () {
+        img.remove();
+        icon.forEach(function (n) { btn.appendChild(n); });
+      });
       btn.textContent = "";
       btn.appendChild(img);
     }
