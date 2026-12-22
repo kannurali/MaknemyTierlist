@@ -297,11 +297,13 @@ function roblox_http_post_form(string $url, array $fields): ?array {
     return is_array($data) ? $data : null;
 }
 
-/** GET с Bearer → распарсенный JSON, либо null. */
+/** GET → распарсенный JSON, либо null. С пустым $bearer запрос идёт без токена. */
 function roblox_http_get_json(string $url, string $bearer): ?array {
+    $headers = ['Accept: application/json'];
+    if ($bearer !== '') { $headers[] = 'Authorization: Bearer ' . $bearer; }
     $ch = curl_init($url);
     curl_setopt_array($ch, [
-        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $bearer, 'Accept: application/json'],
+        CURLOPT_HTTPHEADER     => $headers,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT        => ROBLOX_HTTP_TIMEOUT,
         CURLOPT_FOLLOWLOCATION => false,
@@ -337,4 +339,69 @@ function roblox_exchange_code(array $oauth, string $code, string $verifier): ?st
 function roblox_fetch_profile(string $accessToken): ?array {
     $claims = roblox_http_get_json(ROBLOX_USERINFO_URL, $accessToken);
     return $claims === null ? null : roblox_profile_from_claims($claims);
+}
+
+const ROBLOX_THUMBS_URL    = 'https://thumbnails.roblox.com/v1/users/avatar-headshot';
+const ROBLOX_AVATAR_BATCH  = 100;    // больше id за раз Roblox не принимает
+const ROBLOX_AVATAR_PERIOD = 21600;  // новый круг не чаще раза в 6 часов
+
+/**
+ * Обновить ссылки на аватарки: одна пачка людей за вызов, по кругу.
+ *
+ * Адрес картинки у Roblox временный: через какое-то время старый отвечает 404.
+ * При входе он записывается один раз, а вход живёт полгода, поэтому у тех, кто
+ * давно не перезаходил, вместо лица была битая картинка.
+ *
+ * Место в круге лежит во временном файле, а не в базе: потеряется — круг
+ * просто начнётся заново, зато миграция не нужна.
+ *
+ * $get — fn(string $url): ?array.
+ */
+function roblox_refresh_avatars(PDO $pdo, callable $get, string $statePath, int $now): array {
+    $st = json_decode((string)@file_get_contents($statePath), true);
+    $cursor  = is_array($st) ? (int)($st['cursor'] ?? 0) : 0;
+    $started = is_array($st) ? (int)($st['started'] ?? 0) : 0;
+    $fails   = is_array($st) ? (int)($st['fails'] ?? 0) : 0;
+    $save = function (int $cursor, int $started, int $fails) use ($statePath): void {
+        @file_put_contents($statePath, json_encode(['cursor' => $cursor, 'started' => $started, 'fails' => $fails]));
+    };
+
+    if ($cursor === 0 && $fails === 0) {
+        if ($now - $started < ROBLOX_AVATAR_PERIOD) { return ['checked' => 0, 'updated' => 0]; }
+        $started = $now;
+    }
+
+    $sel = $pdo->prepare('SELECT roblox_id, avatar_url FROM users WHERE roblox_id > :c
+                          ORDER BY roblox_id LIMIT ' . ROBLOX_AVATAR_BATCH);
+    $sel->bindValue(':c', $cursor, PDO::PARAM_INT);
+    $sel->execute();
+    $old = [];
+    foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $r) { $old[(string)$r['roblox_id']] = (string)$r['avatar_url']; }
+    if (!$old) {
+        $save(0, $started, 0);
+        return ['checked' => 0, 'updated' => 0];
+    }
+    $next = count($old) < ROBLOX_AVATAR_BATCH ? 0 : (int)array_key_last($old);
+
+    $res = $get(ROBLOX_THUMBS_URL . '?size=150x150&format=Png&userIds=' . implode(',', array_keys($old)));
+    if (!is_array($res) || !is_array($res['data'] ?? null)) {
+        // Сеть моргнула — та же пачка через минуту. Третий отказ подряд —
+        // дальше, иначе одна плохая пачка остановила бы весь круг.
+        if ($fails >= 2) { $save($next, $started, 0); } else { $save($cursor, $started, $fails + 1); }
+        return ['checked' => 0, 'updated' => 0, 'error' => 'roblox'];
+    }
+
+    // «AND avatar_url = старое»: вход, случившийся посреди прохода, свежее.
+    $upd = $pdo->prepare('UPDATE users SET avatar_url = :a WHERE roblox_id = :id AND avatar_url = :old');
+    $n = 0;
+    foreach ($res['data'] as $d) {
+        if (!is_array($d) || ($d['state'] ?? '') !== 'Completed') { continue; }
+        $id  = (string)($d['targetId'] ?? '');
+        $url = (string)($d['imageUrl'] ?? '');
+        if (!isset($old[$id]) || $old[$id] === $url || !roblox_avatar_ok($url)) { continue; }
+        $upd->execute([':a' => $url, ':id' => $id, ':old' => $old[$id]]);
+        $n += $upd->rowCount();
+    }
+    $save($next, $started, 0);
+    return ['checked' => count($old), 'updated' => $n];
 }

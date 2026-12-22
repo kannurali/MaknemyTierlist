@@ -169,6 +169,7 @@
       if (t.peer.avatar) {
         var img = document.createElement('img');
         img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', function () { this.remove(); });
         img.src = t.peer.avatar;
         img.alt = '';
         ava.appendChild(img);

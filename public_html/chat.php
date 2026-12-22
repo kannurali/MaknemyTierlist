@@ -43,7 +43,7 @@ header('Cache-Control: no-cache, must-revalidate');
 
 <script src="js/auth.js?v=2" fetchpriority="high"></script>
 <script src="js/protect.js?v=3" fetchpriority="high"></script>
-<script src="js/topbar.js?v=32" defer fetchpriority="high"></script>
+<script src="js/topbar.js?v=33" defer fetchpriority="high"></script>
 
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/design-page.css?v=43" /><?php else: ?><link rel="stylesheet" href="css/design-page.css?v=43" /><?php endif; ?>
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/chat.css?v=14" /><?php else: ?><link rel="stylesheet" href="css/chat.css?v=14" /><?php endif; ?>
@@ -390,11 +390,11 @@ header('Cache-Control: no-cache, must-revalidate');
   <script src="js/i18n.js?v=84" fetchpriority="high"></script>
   <script src="js/hunt-bar.js?v=2" fetchpriority="high"></script>
   <script src="js/calc.js?v=9" defer></script>
-  <script src="js/chat-page.js?v=27" defer></script>
+  <script src="js/chat-page.js?v=28" defer></script>
 
 
   <script src="js/news-blocks.js?v=4" fetchpriority="high"></script>
-  <script src="js/giveaway.js?v=18" fetchpriority="high"></script>
+  <script src="js/giveaway.js?v=19" fetchpriority="high"></script>
   <script src="js/giveaway-pop.js?v=1" fetchpriority="high"></script>
 </body>
 </html>

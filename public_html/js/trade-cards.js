@@ -163,6 +163,13 @@
       return ul;
     }
 
+    function emptyAvatar() {
+      const box = el("span", "tr-ava is-empty");
+      box.setAttribute("aria-hidden", "true");
+      box.appendChild(silhouette());
+      return box;
+    }
+
     function buildAvatar(author) {
       if (author.avatar) {
         const img = document.createElement("img");
@@ -171,12 +178,10 @@
         img.alt = "";
         img.loading = "lazy";
         img.referrerPolicy = "no-referrer";
+        img.addEventListener("error", () => img.replaceWith(emptyAvatar()));
         return img;
       }
-      const box = el("span", "tr-ava is-empty");
-      box.setAttribute("aria-hidden", "true");
-      box.appendChild(silhouette());
-      return box;
+      return emptyAvatar();
     }
 
     function actButton(key, act, cls, id) {

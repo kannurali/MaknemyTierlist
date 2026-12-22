@@ -41,7 +41,7 @@ function vx_legal_open(string $slug, string $title, string $description): void {
 
 <link rel="stylesheet" href="css/base.css?v=16" />
 <link rel="stylesheet" href="css/vx/vx.css?v=4" />
-<link rel="stylesheet" href="css/vx/legal.css?v=3" />
+<link rel="stylesheet" href="css/vx/legal.css?v=4" />
 </head>
 <body class="vx vx-legal">
 

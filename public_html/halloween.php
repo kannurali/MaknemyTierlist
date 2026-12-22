@@ -51,7 +51,7 @@ page_lscache();
 
 <script src="js/auth.js?v=2" fetchpriority="high"></script>
 <script src="js/protect.js?v=3" fetchpriority="high"></script>
-<script src="js/topbar.js?v=32" defer fetchpriority="high"></script>
+<script src="js/topbar.js?v=33" defer fetchpriority="high"></script>
 
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/hw/design-page.css?v=43" /><?php else: ?><link rel="stylesheet" href="css/design-page.css?v=43" /><?php endif; ?>
 <?php if (HALLOWEEN): ?><link rel="stylesheet" href="css/halloween.css?v=4" /><?php endif; ?>
@@ -342,7 +342,7 @@ page_lscache();
   <script src="js/i18n.js?v=84" fetchpriority="high"></script>
   <script src="js/hunt-bar.js?v=2" fetchpriority="high"></script>
   <script src="js/hunt-page.js?v=6" fetchpriority="high"></script>
-  <script src="js/giveaway.js?v=18" fetchpriority="high"></script>
+  <script src="js/giveaway.js?v=19" fetchpriority="high"></script>
   <script src="js/gw-card.js?v=6" fetchpriority="high"></script>
 </body>
 </html>

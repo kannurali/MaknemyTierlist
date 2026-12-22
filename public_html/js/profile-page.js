@@ -354,6 +354,7 @@
     if (u.avatar) {
       var img = document.createElement('img');
       img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', function () { this.remove(); });
       img.src = u.avatar;
       img.alt = '';
       ava.appendChild(img);
@@ -503,5 +504,15 @@
     toggle.addEventListener('click', function () {
       setMenu(toggle.getAttribute('aria-expanded') !== 'true');
     });
+  }
+
+  var photo = document.getElementById('pfAvatar');
+  if (photo) {
+    var noPhoto = function () {
+      photo.parentNode.classList.remove('has-photo');
+      photo.hidden = true;
+    };
+    if (photo.complete && !photo.naturalWidth) { noPhoto(); }
+    else { photo.addEventListener('error', noPhoto); }
   }
 })();

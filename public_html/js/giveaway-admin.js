@@ -999,6 +999,7 @@
         a.className = "ga-who";
         if (e.avatar) {
           const img = document.createElement("img");
+          img.addEventListener("error", () => img.remove());
           img.src = e.avatar;
           img.alt = "";
           img.referrerPolicy = "no-referrer";

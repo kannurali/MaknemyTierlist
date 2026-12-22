@@ -453,6 +453,10 @@
     return w.display || (w.name ? "@" + w.name : "#" + w.id);
   }
 
+  function emptyAvatar(w, cls) {
+    return el("span", cls + " is-empty", winnerLabel(w).replace(/^[@#]/, "").charAt(0).toUpperCase());
+  }
+
   function avatar(w, cls) {
     if (w.avatar) {
       var img = el("img", cls);
@@ -460,9 +464,10 @@
       img.alt = "";
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", function () { img.replaceWith(emptyAvatar(w, cls)); });
       return img;
     }
-    return el("span", cls + " is-empty", winnerLabel(w).replace(/^[@#]/, "").charAt(0).toUpperCase());
+    return emptyAvatar(w, cls);
   }
 
   function renderWin(w, total) {
