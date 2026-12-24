@@ -183,6 +183,20 @@ test('смерть: +1 мутация хозяину, тем же вирусом
     assert_eq(0, cm_lab_checks($pdo, $t, lb_rand(LB_DIE)), 'второй раз не умирают');
 });
 
+test('множитель: за смерть две мутации, а смертей в топе — одна', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    $pdo->exec('INSERT INTO cm_coins (user_id, boost) VALUES (7, 2)');
+    lb_run($pdo, $log, 7, 'заразить', lb_reply(8), CM_NOW, lb_rand(1));
+    lb_run($pdo, $log, 9, 'заразить', lb_reply(10, 'Аня'), CM_NOW, lb_rand(1));
+    assert_eq(2, cm_lab_checks($pdo, CM_NOW + 3600, lb_rand(LB_DIE)));
+    assert_eq([2, 1], [cm_lab_row($pdo, 7)['muts'], cm_lab_row($pdo, 7)['kills']]);
+    assert_eq([1, 1], [cm_lab_row($pdo, 9)['muts'], cm_lab_row($pdo, 9)['kills']], 'остальным — по одной');
+    [$code, $s] = lb_api($pdo, 7, ['act' => 'farm'], CM_NOW + 3700, lb_rand(1000000));
+    assert_eq([200, 320, 320, 2], [$code, $s['got'], $s['coins'], $s['boost']]);
+    assert_eq(1, lb_api($pdo, 9, [], CM_NOW + 3700)[1]['boost']);
+});
+
 test('проверка — по часовому шансу; прокачка помогает во время болезни', function () {
     $pdo = lb_pdo();
     $log = [];
@@ -543,7 +557,7 @@ test('API: состояние новичка — по контракту', funct
     $pdo = lb_pdo();
     [$code, $s] = lb_api($pdo, 7, []);
     assert_eq(200, $code);
-    assert_eq(['ok', 'now', 'me', 'off', 'back', 'virus', 'named', 'muts', 'coins', 'farm', 'ups', 'tubes', 'carrier', 'ills', 'victims',
+    assert_eq(['ok', 'now', 'me', 'off', 'back', 'virus', 'named', 'muts', 'coins', 'boost', 'farm', 'ups', 'tubes', 'carrier', 'ills', 'victims',
                'sick', 'stats', 'top', 'place'], array_keys($s));
     assert_eq([false, null, false, 0, 0, true], [$s['off'], $s['back'], $s['named'], $s['muts'], $s['coins'], $s['farm']['ready']]);
     assert_eq(['lvl' => 1, 'max' => 10, 'cur' => 'mut', 'cost' => 1, 'now' => 55, 'next' => 60], $s['ups']['contag']);

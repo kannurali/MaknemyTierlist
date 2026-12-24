@@ -154,7 +154,7 @@ function cm_sqlite_tables(PDO $pdo): void {
     // docs/migrations/2026-11-08-cm-coins.sql
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_coins (
         user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL DEFAULT 0, farms INTEGER NOT NULL DEFAULT 0,
-        farm_at INTEGER NOT NULL DEFAULT 0)");
+        farm_at INTEGER NOT NULL DEFAULT 0, boost INTEGER NOT NULL DEFAULT 1)");
     // docs/migrations/2026-12-21-cm-lab.sql
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_lab (
         user_id INTEGER PRIMARY KEY, virus TEXT NOT NULL DEFAULT '', contag INTEGER NOT NULL DEFAULT 1,

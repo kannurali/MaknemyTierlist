@@ -130,7 +130,7 @@
   "me": { "id": 7, "name": "Петя" },
   "off": false, "back": null,
   "virus": "Штамм K-417", "named": false,
-  "muts": 4, "coins": 1240,
+  "muts": 4, "coins": 1240, "boost": 1,
   "farm": { "ready": false, "at": 1766305000 },
   "ups": {
     "contag": { "lvl": 3, "max": 10, "cur": "mut", "cost": 3, "now": 65, "next": 70 },
