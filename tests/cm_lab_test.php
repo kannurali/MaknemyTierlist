@@ -382,6 +382,163 @@ test('прокачка: мутации и монеты, без двойной п
     assert_eq('off', cm_lab_up($pdo, 7, 'immun', 1, CM_NOW));
 });
 
+// $n заражений в чате $chat вирусом Васи (7), по одному раз в $step секунд,
+// последнее — в $last. Люди — с $first.
+function lb_burst(PDO $pdo, int $n, int $last, int $step = 20, int $first = 1000, int $chat = CM_CHAT): void {
+    cm_lab_ensure($pdo, 7, CM_NOW);
+    for ($i = 0; $i < $n; $i++) {
+        assert_eq(true, cm_lab_infect($pdo, $first + $i, 7, 7, $chat, 0, $last - $step * ($n - 1 - $i)));
+    }
+}
+
+function lb_quar(PDO $pdo, int $chat = CM_CHAT): int {
+    return cm_chat_row($pdo, $chat)['settings']['quarantine'];
+}
+
+test('карантин: вспышка — больше 20 заражений за 10 минут, ввести можно ещё 10 минут', function () {
+    $pdo = lb_pdo();
+    $see = function (int $now, int $chat = CM_CHAT) use ($pdo): bool { return cm_lab_burst(cm_lab_recent($pdo, $chat, $now), $now); };
+    assert_eq(false, $see(CM_NOW), 'заражений не было');
+    lb_burst($pdo, 20, CM_NOW);
+    assert_eq(false, $see(CM_NOW), 'ровно 20 — ещё не вспышка');
+    cm_lab_infect($pdo, 5000, 7, 7, CM_CHAT, 1, CM_NOW + 1);
+    assert_eq(true, $see(CM_NOW + 1), 'двадцать первое, ответом — тоже заражение');
+    assert_eq(false, $see(CM_NOW + 1, -100999), 'в другом чате вспышки нет');
+    assert_eq(true, $see(CM_NOW + 600), 'первые уже выпали из 10 минут, но на решение есть время');
+    assert_eq(false, $see(CM_NOW + 601));
+    $pdo = lb_pdo();
+    lb_burst($pdo, 21, CM_NOW, 30);
+    assert_eq(true, cm_lab_burst(cm_lab_recent($pdo, CM_CHAT, CM_NOW), CM_NOW), '21 ровно за 10 минут');
+    $pdo = lb_pdo();
+    lb_burst($pdo, 40, CM_NOW, 31);
+    assert_eq(false, cm_lab_burst(cm_lab_recent($pdo, CM_CHAT, CM_NOW), CM_NOW), 'много, но медленно');
+});
+
+test('карантин: без вспышки не ввести; после — срок админа, никто не заражает, пробирка цела', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    lb_set($pdo, 7, ['virus' => 'Чумка', 'contag' => 10]);
+    cm_lvl($pdo, 20, 3);
+    assert_eq(true, lb_run($pdo, $log, 20, 'карантин 2 часа'));
+    assert_eq(cm_t('lab_quar_calm', ['n' => 20]), cm_last_text($log));
+    assert_eq(0, lb_quar($pdo));
+    lb_burst($pdo, 21, CM_NOW);
+    cm_lab_infect($pdo, 8, 7, 7, CM_CHAT, 0, CM_NOW);
+    assert_eq(true, lb_run($pdo, $log, 20, 'карантин 2 часа'));
+    assert_eq(CM_NOW + 7200, lb_quar($pdo));
+    assert_eq(true, strpos(cm_last_text($log), '😷 Карантин на 2 ч — до ' . cm_date(CM_NOW + 7200) . '.') === 0, cm_last_text($log));
+    $spread = function (int $now) use ($pdo, &$log): void {
+        $ctx = cm_ctx_for($pdo, $log, 9, 'привет', lb_reply(8), [], $now);
+        $ctx['rand'] = lb_rand(1);
+        cm_lab_spread($ctx);
+    };
+    lb_run($pdo, $log, 7, 'заразить', lb_reply(9, 'Коля'), CM_NOW + 3600, lb_rand(1));
+    assert_eq('😷 В чате карантин: заразить никого нельзя ещё 1 ч.', cm_last_text($log));
+    $spread(CM_NOW + 7199);
+    assert_eq(null, lb_ill($pdo, 9, 7), 'ни пробиркой, ни ответом');
+    assert_eq(3, cm_lab_tubes(cm_lab_row($pdo, 7), CM_NOW + 3600)['free'], 'пробирка не потрачена');
+    assert_eq(true, cm_lab_checks($pdo, CM_NOW + 3600, lb_rand(LB_LIVE)) > 0, 'болезни идут дальше');
+    $spread(CM_NOW + 7200);
+    assert_eq('ill', lb_ill($pdo, 9, 7)['status'], 'срок вышел — снова заразно');
+});
+
+test('карантин: только с ранга 3, «дк карантин» меняет; админ Telegram без ранга — нет', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    lb_burst($pdo, 21, CM_NOW);
+    cm_lvl($pdo, 20, 2);
+    foreach ([7, 20, CM_ADMIN] as $who) {
+        foreach (['!карантин 1 час', '-карантин', 'снять карантин'] as $text) {
+            assert_eq(false, lb_run($pdo, $log, $who, $text), "$who: $text");
+            assert_eq(cm_t('no_rank', ['need' => 3]), cm_last_text($log));
+        }
+    }
+    assert_eq(0, lb_quar($pdo));
+    cm_do(cm_ctx_for($pdo, $log, CM_OWNER), 'дк лаборатория 0');
+    assert_eq(false, lb_run($pdo, $log, 7, '!карантин 1 час'), '«дк лаборатория» карантин игрокам не открывает');
+    cm_do(cm_ctx_for($pdo, $log, CM_OWNER), 'дк карантин 2');
+    assert_eq(true, lb_run($pdo, $log, 20, 'карантин 1 час'));
+    assert_eq(CM_NOW + 3600, lb_quar($pdo));
+});
+
+test('карантин: сроки, смена срока, снятие, обычная речь', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    $say = function (string $text, int $now = CM_NOW) use ($pdo, &$log): bool { return lb_run($pdo, $log, CM_OWNER, $text, [], $now); };
+    $say('-карантин');
+    assert_eq(cm_t('lab_quar_none'), cm_last_text($log));
+    $say('карантин');
+    assert_eq(cm_t('lab_quar_how', ['n' => 20]), cm_last_text($log));
+    lb_burst($pdo, 21, CM_NOW);
+    foreach (['!карантин навсегда', '!карантин 5 сек', '!карантин 400 дней', '!карантин 1 час 30 минут', '!карантин скоро'] as $bad) {
+        assert_eq(true, $say($bad), $bad);
+        assert_eq(cm_t('lab_quar_term'), cm_last_text($log), $bad);
+    }
+    assert_eq(0, lb_quar($pdo));
+    $n = count(cm_calls($log, 'sendMessage'));
+    foreach (['карантин закончился', 'карантин был 2 года назад', 'карантин на улице', '-карантин и хватит'] as $speech) {
+        assert_eq(false, $say($speech), $speech);
+    }
+    assert_eq($n, count(cm_calls($log, 'sendMessage')), 'в речи молчим');
+    foreach (['карантин 30' => 1800, 'карантин 45 минут' => 2700, 'карантин на 2 часа' => 7200, 'Карантин На час' => 3600,
+              'карантин 1 день' => 86400, 'карантин 2 недели' => 1209600, '/карантин 1ч' => 3600] as $text => $secs) {
+        assert_eq(true, $say($text, CM_NOW + 300), $text);
+        assert_eq(CM_NOW + 300 + $secs, lb_quar($pdo), $text);
+    }
+    assert_eq(true, $say('карантин 2 часа', CM_NOW + 1800), 'идёт — срок меняют и без новой вспышки');
+    $say('карантин', CM_NOW + 1800);
+    assert_eq(true, strpos(cm_last_text($log), 'осталось 2 ч.') !== false, cm_last_text($log));
+    $say('снять карантин', CM_NOW + 1900);
+    assert_eq([0, cm_t('lab_quar_off')], [lb_quar($pdo), cm_last_text($log)]);
+    $say('карантин 2 часа', CM_NOW + 2000);
+    assert_eq(cm_t('lab_quar_calm', ['n' => 20]), cm_last_text($log), 'сняли — нужна новая вспышка');
+});
+
+test('вспышка: cron говорит о ней один раз; лимит сообщений — повтор через минуту', function () {
+    $alarm = cm_t('lab_burst', ['n' => 20]);
+    $pdo = null;
+    $log = [];
+    $tick = function (int $now) use (&$pdo, &$log, $alarm): int {
+        cm_lab_tick($pdo, cm_cfg(), cm_rec($log), $now);
+        return count(array_keys(cm_texts($log), $alarm, true));
+    };
+    $pdo = lb_pdo();
+    lb_burst($pdo, 20, CM_NOW);
+    assert_eq(0, $tick(CM_NOW + 30), 'двадцать — рано');
+    lb_run($pdo, $log, 7, 'заразить', lb_reply(8), CM_NOW + 40, lb_rand(1));
+    assert_eq(1, $tick(CM_NOW + 60));
+    assert_eq(CM_NOW + 60 + CM_LAB_KEEP, (int)$pdo->query('SELECT MAX(delete_at) FROM cm_queue')->fetchColumn(), 'висит час');
+    assert_eq(1, $tick(CM_NOW + 120), 'та же вспышка');
+    lb_burst($pdo, 21, CM_NOW + 1300, 20, 2000);
+    assert_eq(2, $tick(CM_NOW + 1320), 'новая вспышка — новое объявление');
+
+    $pdo = lb_pdo();
+    $log = [];
+    lb_burst($pdo, 21, CM_NOW);
+    $pdo->prepare('UPDATE cm_chats SET sent_window = :w, sent_count = 15')->execute([':w' => intdiv(CM_NOW, 60)]);
+    assert_eq(0, $tick(CM_NOW), 'лимит минуты исчерпан');
+    assert_eq(1, $tick(CM_NOW + 60), 'через минуту ушло');
+
+    foreach (['дк карантин 6', 'дк лаборатория 6', 'карантин 2 часа'] as $text) {
+        $pdo = lb_pdo();
+        $log = [];
+        lb_burst($pdo, 21, CM_NOW);
+        cm_do(cm_ctx_for($pdo, $log, CM_OWNER), $text);
+        assert_eq(0, $tick(CM_NOW + 60), $text . ' — звать незачем');
+    }
+});
+
+test('карантин — у каждого чата свой: соседний чат сети не закрывается', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    cm_seed_chat($pdo, -100222, true);
+    lb_burst($pdo, 21, CM_NOW);
+    lb_run($pdo, $log, CM_OWNER, 'карантин 2 часа');
+    assert_eq([CM_NOW + 7200, 0], [lb_quar($pdo), lb_quar($pdo, -100222)]);
+    cm_do(cm_ctx_for($pdo, $log, CM_OWNER), 'дк бан 3');
+    assert_eq([CM_NOW + 7200, 0], [lb_quar($pdo), lb_quar($pdo, -100222)], 'общая настройка карантин не переносит');
+});
+
 test('API: состояние новичка — по контракту', function () {
     $pdo = lb_pdo();
     [$code, $s] = lb_api($pdo, 7, []);

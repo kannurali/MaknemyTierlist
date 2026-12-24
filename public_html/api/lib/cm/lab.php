@@ -10,6 +10,7 @@
 // заразить дважды сразу и хранит защиту после болезни.
 
 const CM_LAB_SECTION = 'лаборатория';
+const CM_LAB_QUAR_SECTION = 'карантин';
 
 const CM_LAB_HOUR    = 3600;
 const CM_LAB_CHECKS  = 6;        // проверок «выжил ли» за болезнь, по одной в час
@@ -26,6 +27,8 @@ const CM_LAB_VICTIMS = 30;
 const CM_LAB_NAME    = 24;
 const CM_LAB_TUBE    = 3600;     // пробирка восстанавливается час…
 const CM_LAB_FASTER  = 300;      // …минус 5 минут за уровень скорости
+const CM_LAB_BURST   = 20;       // вспышка — БОЛЬШЕ стольких заражений в чате…
+const CM_LAB_BURST_IN = 600;     // …за 10 минут; столько же после неё можно ввести карантин
 
 const CM_LAB_MUT = [1, 2, 3, 5, 8, 12, 17, 23, 30];
 
@@ -342,9 +345,9 @@ function cm_lab_spread(array $ctx): void {
     $sick = (int)($f['id'] ?? 0);
     $me = (int)$ctx['actor'];
     if ($sick <= 0 || $sick === $me || !empty($f['is_bot']) || is_array($r['sender_chat'] ?? null)) { return; }
-    if (!cm_section_on($ctx['chat'], CM_LAB_SECTION)) { return; }
     $pdo = $ctx['pdo'];
     $now = (int)$ctx['now'];
+    if (!cm_section_on($ctx['chat'], CM_LAB_SECTION) || cm_lab_quar_until($ctx['chat'], $now) > 0) { return; }
     try {
         $st = $pdo->prepare("SELECT i.owner_id, i.hop, o.contag, o.virus FROM cm_lab_ill i JOIN cm_lab o ON o.user_id = i.owner_id
             WHERE i.user_id = :u AND i.status = 'ill' AND o.contag >= :c ORDER BY i.at, i.owner_id");
@@ -368,11 +371,101 @@ function cm_lab_spread(array $ctx): void {
     }
 }
 
-// Раз в минуту (cm_games_tick): проверки болезней и сводки смертей по чатам —
+// --------------------------------------------------------------------------
+//  Карантин
+// --------------------------------------------------------------------------
+// Пока он идёт, в этом чате никто никого не заражает — ни пробиркой, ни
+// ответами; болезни текут дальше. Ввести его можно только после вспышки. Срок —
+// в настройках чата (settings.quarantine, у каждого чата свой), вспышка
+// считается по cm_lab_ill, поэтому миграции не нужно.
+
+// До какого времени в чате карантин; 0 — карантина нет.
+function cm_lab_quar_until(array $chat, int $now): int {
+    $until = (int)($chat['settings']['quarantine'] ?? 0);
+    return $until > $now ? $until : 0;
+}
+
+// Времена заражений в чате, по которым ещё может быть видна вспышка, по порядку.
+function cm_lab_recent(PDO $pdo, int $chatId, int $now): array {
+    $st = $pdo->prepare('SELECT at FROM cm_lab_ill WHERE chat_id = :c AND at > :t ORDER BY at');
+    $st->execute([':c' => $chatId, ':t' => $now - 2 * CM_LAB_BURST_IN]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+// Была ли вспышка, после которой карантин ещё можно ввести: больше
+// CM_LAB_BURST заражений за 10 минут, последнее из них — не раньше чем 10 минут
+// назад. Без этого запаса возможность пропадала бы через секунды: первые
+// заражения уже выпали бы из десяти минут.
+function cm_lab_burst(array $recent, int $now): bool {
+    for ($i = count($recent) - 1; $i >= CM_LAB_BURST; $i--) {
+        if ($recent[$i] <= $now - CM_LAB_BURST_IN) { return false; }
+        if ($recent[$i] - $recent[$i - CM_LAB_BURST] <= CM_LAB_BURST_IN) { return true; }
+    }
+    return false;
+}
+
+// Раз в минуту (cm_lab_tick): сказать о вспышке, пока карантин можно ввести.
+// Не сразу при заражении: там толпа в одну секунду повторила бы объявление, а
+// лимит сообщений чата мог его проглотить. Здесь оно одно, и не ушло — новая
+// попытка через минуту. Пока вспышка тянется, повтор — не чаще чем раз в 20 минут.
+function cm_lab_burst_tick(PDO $pdo, array $cfg, callable $send, int $now): void {
+    $gap = 2 * CM_LAB_BURST_IN;
+    $st = $pdo->query('SELECT chat_id FROM cm_lab_ill WHERE at > ' . ($now - $gap) . ' GROUP BY chat_id HAVING COUNT(*) > ' . CM_LAB_BURST);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $chatId) {
+        $chatId = (int)$chatId;
+        if (!cm_lab_burst(cm_lab_recent($pdo, $chatId, $now), $now)) { continue; }
+        $ctx = cm_tick_ctx($pdo, $cfg, $send, $chatId, $now);
+        if ($ctx === null || !cm_is_ours($ctx['chat']) || !cm_section_on($ctx['chat'], CM_LAB_SECTION)
+            || !cm_section_on($ctx['chat'], CM_LAB_QUAR_SECTION) || cm_lab_quar_until($ctx['chat'], $now) > 0
+            || $ctx['chat']['settings']['burst_at'] > $now - $gap) { continue; }
+        $id = cm_say($ctx, $chatId, cm_t('lab_burst', ['n' => CM_LAB_BURST]));
+        if ($id <= 0) { continue; }
+        cm_lab_keep($ctx, $id);
+        // перечитать: пока сообщение уходило, админ мог поменять настройки
+        $chat = cm_chat_row($pdo, $chatId) ?? $ctx['chat'];
+        cm_settings_save($pdo, $chat, ['burst_at' => $now] + $chat['settings'], $now);
+    }
+}
+
+// «карантин 2 часа» — ввести (после вспышки) или сменить срок идущего; без
+// срока — сколько осталось или подсказка.
+function cm_cmd_lab_quar(array $ctx, array $cmd): void {
+    if (!cm_need_lab($ctx)) { return; }
+    $now = (int)$ctx['now'];
+    $on = cm_lab_quar_until($ctx['chat'], $now);
+    $args = trim((string)preg_replace('~^на\s+~iu', '', $cmd['args']));
+    if ($args === '') {
+        cm_reply($ctx, $on > 0 ? cm_t('lab_quar_left', ['left' => cm_wait_text($on - $now)]) : cm_t('lab_quar_how', ['n' => CM_LAB_BURST]));
+        return;
+    }
+    $secs = cm_take_term($args);
+    if ($secs === null || $secs <= 0 || trim($args) !== '') {
+        cm_reply($ctx, cm_t('lab_quar_term'));
+        return;
+    }
+    if ($on === 0 && !cm_lab_burst(cm_lab_recent($ctx['pdo'], (int)$ctx['chat']['chat_id'], $now), $now)) {
+        cm_reply($ctx, cm_t('lab_quar_calm', ['n' => CM_LAB_BURST]));
+        return;
+    }
+    cm_save($ctx, ['quarantine' => $now + $secs] + $ctx['chat']['settings']);
+    cm_reply($ctx, cm_t('lab_quar_on', ['term' => cm_term_text($secs), 'until' => cm_date($now + $secs)]), false);
+}
+
+function cm_cmd_lab_quar_off(array $ctx, array $cmd): void {
+    if (cm_lab_quar_until($ctx['chat'], (int)$ctx['now']) === 0) {
+        cm_reply($ctx, cm_t('lab_quar_none'));
+        return;
+    }
+    cm_save($ctx, ['quarantine' => 0] + $ctx['chat']['settings']);
+    cm_reply($ctx, cm_t('lab_quar_off'), false);
+}
+
+// Раз в минуту (cm_games_tick): проверки болезней, вспышки и сводки смертей по чатам —
 // когда самой старой неназванной смерти уже 10 минут.
 function cm_lab_tick(PDO $pdo, array $cfg, callable $send, int $now): int {
     if (!cm_lab_ready($pdo)) { return 0; }
     $n = cm_lab_checks($pdo, $now);
+    cm_lab_burst_tick($pdo, $cfg, $send, $now);
     $st = $pdo->query('SELECT chat_id FROM cm_lab_ill WHERE said = 0 GROUP BY chat_id HAVING MIN(end_at) <= ' . ($now - CM_LAB_DIGEST));
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $chatId) { cm_lab_digest($pdo, $cfg, $send, (int)$chatId, $now); }
     return $n;
@@ -466,6 +559,11 @@ function cm_cmd_lab_infect(array $ctx, array $cmd): void {
     $me = (int)$ctx['actor'];
     $now = (int)$ctx['now'];
     $id = (int)$t['id'];
+    $quar = cm_lab_quar_until($ctx['chat'], $now);
+    if ($quar > 0) {
+        cm_reply($ctx, cm_t('lab_quar_no', ['left' => cm_wait_text($quar - $now)]));
+        return;
+    }
     if (!empty($t['chan'])) {
         cm_reply($ctx, cm_t('lab_no_chan'));
         return;
