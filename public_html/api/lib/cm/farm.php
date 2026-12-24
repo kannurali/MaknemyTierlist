@@ -49,6 +49,21 @@ function cm_coins_get(PDO $pdo, int $userId): array {
               : ['coins' => 0, 'farms' => 0, 'farm_at' => 0];
 }
 
+/**
+ * Множитель человека: во столько раз больше монет с фермы и мутаций за смерть
+ * от его вируса. Ставит владелец прямо в базе (cm_coins.boost), у остальных 1.
+ * Столбца ещё нет (docs/migrations/2026-12-25-cm-boost.sql) — тоже 1.
+ */
+function cm_boost(PDO $pdo, int $userId): int {
+    try {
+        $st = $pdo->prepare('SELECT boost FROM cm_coins WHERE user_id = :u');
+        $st->execute([':u' => $userId]);
+        return max(1, (int)$st->fetchColumn());
+    } catch (PDOException $e) {
+        return 1;
+    }
+}
+
 function cm_coins_text(int $n): string {
     return cm_num($n) . ' ' . cm_plural($n, ['монета', 'монеты', 'монет']);
 }
@@ -75,7 +90,7 @@ function cm_farm_take(PDO $pdo, int $me, int $now, int $u): int {
     } catch (PDOException $e) {
         // кошелёк уже есть
     }
-    $n = cm_farm_amount($u);
+    $n = cm_farm_amount($u) * cm_boost($pdo, $me);
     $st = $pdo->prepare('UPDATE cm_coins SET coins = coins + :n, farms = farms + 1, farm_at = :t
         WHERE user_id = :u AND farm_at <= :edge');
     $st->execute([':n' => $n, ':t' => $now, ':u' => $me, ':edge' => $now - CM_FARM_EVERY]);

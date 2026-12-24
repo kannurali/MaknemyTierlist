@@ -1027,7 +1027,8 @@
       toast(T.youDied);
       haptic("note", "error");
     } else if (k > 0) {
-      toast(T.newKill[k === 1 ? 0 : 1] + "+" + k + " " + plural(k, T.mutForms));
+      var m = k * Math.max(1, num(s.boost));
+      toast(T.newKill[k === 1 ? 0 : 1] + "+" + m + " " + plural(m, T.mutForms));
       haptic("note", "success");
     }
   }

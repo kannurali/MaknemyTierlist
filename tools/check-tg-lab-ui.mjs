@@ -72,7 +72,7 @@ const UPS = {
 const T0 = () => Math.floor(Date.now() / 1000);
 class Lab {
   constructor(o = {}) {
-    Object.assign(this, { id: 7, name: 'Петя', virus: '', muts: 0, coins: 0, farm: 0, used: [], ills: [], victims: [], hits: 0, kills: 0, deaths: 0, off: 0, top: [], place: null, skew: 0, contag: 1, lethal: 1, immun: 1, lab: 1, tubes: 3, speed: 0, got: 62 }, o);
+    Object.assign(this, { id: 7, name: 'Петя', virus: '', muts: 0, coins: 0, farm: 0, used: [], ills: [], victims: [], hits: 0, kills: 0, deaths: 0, off: 0, top: [], place: null, skew: 0, boost: 1, contag: 1, lethal: 1, immun: 1, lab: 1, tubes: 3, speed: 0, got: 62 }, o);
   }
   now() { return T0() + this.skew; }
   state() {
@@ -87,7 +87,7 @@ class Lab {
     const p = c => c < 4 ? 0 : 6 + 2 * (c - 4);
     return {
       ok: true, now, me: { id: this.id, name: this.name }, off: this.off > 0, back: this.off ? this.off + 86400 : null,
-      virus: this.virus || 'Штамм К-417', named: this.virus !== '', muts: this.muts, coins: this.coins,
+      virus: this.virus || 'Штамм К-417', named: this.virus !== '', muts: this.muts, coins: this.coins, boost: this.boost,
       farm: { ready: this.farm + 14400 <= now, at: this.farm + 14400 }, ups,
       tubes: { cap: this.tubes, free: Math.max(0, this.tubes - ready.length), every, ready },
       carrier: { from: 4, on: this.contag >= 4, chance: p(this.contag), next: this.contag >= 10 ? null : p(this.contag + 1) },
@@ -532,6 +532,13 @@ if (want.has('poll')) {
   await p.evaluate(() => window.__on.activated());
   await p.waitForTimeout(300);
   check('poll: coming back asks at once, new deaths are told', log.length === 2 && (await toastText(p)) === 'От вашего вируса умерли игроки: +2 мутации', await toastText(p));
+  const b = await open(new Lab({ virus: 'Чумка', hits: 3, farm: ctxNow, boost: 2, victims: people(ctxNow) }));
+  b.srv.lab.kills = 1;
+  b.srv.lab.muts = 2;
+  await b.p.evaluate(() => window.__on.activated());
+  await b.p.waitForTimeout(300);
+  check('poll: a boosted player is told both mutations', /умер.*: \+2 мутации$/.test(await toastText(b.p)), await toastText(b.p));
+  await clean(b, 'boost');
   await p.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));

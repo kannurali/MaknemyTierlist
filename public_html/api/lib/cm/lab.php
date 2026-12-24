@@ -323,7 +323,8 @@ function cm_lab_checks(PDO $pdo, int $now, ?callable $rand = null): int {
             if (cm_rand(['rand' => $rand], 1, 1000000) <= $p) {
                 $end->execute($key + [':s' => 'died', ':e' => $at, ':d' => 0]);
                 if ($end->rowCount() === 0) { continue; }
-                $pdo->prepare('UPDATE cm_lab SET muts = muts + 1, kills = kills + 1 WHERE user_id = :o')->execute([':o' => $key[':o']]);
+                $pdo->prepare('UPDATE cm_lab SET muts = muts + :m, kills = kills + 1 WHERE user_id = :o')
+                    ->execute([':m' => cm_boost($pdo, $key[':o']), ':o' => $key[':o']]);
                 $pdo->prepare('UPDATE cm_lab SET deaths = deaths + 1 WHERE user_id = :u')->execute([':u' => $key[':u']]);
                 cm_lab_cure($pdo, $key[':u']);
             } elseif ((int)$r['checks'] + 1 >= CM_LAB_CHECKS) {
@@ -733,7 +734,7 @@ function cm_lab_state(PDO $pdo, int $id, string $name, int $now): array {
     return ['ok' => true, 'now' => $now, 'me' => ['id' => $id, 'name' => $name],
         'off' => $row['off_at'] > 0, 'back' => $row['off_at'] > 0 ? $row['off_at'] + CM_LAB_BACK : null,
         'virus' => cm_lab_virus($id, $row['virus']), 'named' => $row['virus'] !== '',
-        'muts' => $row['muts'], 'coins' => $w['coins'], 'farm' => ['ready' => $farmAt <= $now, 'at' => $farmAt],
+        'muts' => $row['muts'], 'coins' => $w['coins'], 'boost' => cm_boost($pdo, $id), 'farm' => ['ready' => $farmAt <= $now, 'at' => $farmAt],
         'ups' => $ups, 'tubes' => $t,
         'carrier' => ['from' => CM_LAB_CARRIER, 'on' => $c >= CM_LAB_CARRIER, 'chance' => intdiv(cm_lab_p_spread($c, 1, 0), 100),
             'next' => $c >= cm_lab_max('contag') ? null : intdiv(cm_lab_p_spread($c + 1, 1, 0), 100)],

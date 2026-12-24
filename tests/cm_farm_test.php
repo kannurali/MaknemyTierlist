@@ -74,6 +74,26 @@ test('ферма: первый сбор — монеты в кошелёк, от
     assert_eq([210, 2, CM_NOW + CM_FARM_EVERY], fm_wallet($pdo, 7));
 });
 
+test('ферма: множитель удваивает урожай только своему человеку; без столбца всё как раньше', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $half = cm_seq([(int)round(40 / 150 * 1000000)]);
+    $pdo->exec('INSERT INTO cm_coins (user_id, boost) VALUES (7, 2)');
+    assert_eq([2, 1, 1], [cm_boost($pdo, 7), cm_boost($pdo, 8), cm_boost($pdo, 999)]);
+    assert_eq(true, fm_run($pdo, $log, 7, 'ферма', [], CM_NOW, $half));
+    assert_eq("🌾 U7 собрал(а) урожай: +100 🪙\nВ кошельке: 100 монет. Следующий сбор — через 4 ч.", cm_last_text($log));
+    assert_eq([100, 1, CM_NOW], fm_wallet($pdo, 7));
+    assert_eq(0, cm_farm_take($pdo, 7, CM_NOW + 60, 0), 'раньше 4 часов — по-прежнему ничего');
+    assert_eq(true, fm_run($pdo, $log, 8, 'ферма', [], CM_NOW, $half));
+    assert_eq([50, 1, CM_NOW], fm_wallet($pdo, 8), 'остальным — обычный урожай');
+    $pdo->exec('UPDATE cm_coins SET boost = 0 WHERE user_id = 7');
+    assert_eq(1, cm_boost($pdo, 7), 'ноль урожай не обнуляет');
+    $pdo->exec('DROP TABLE cm_coins');
+    $pdo->exec('CREATE TABLE cm_coins (user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL DEFAULT 0, farms INTEGER NOT NULL DEFAULT 0, farm_at INTEGER NOT NULL DEFAULT 0)');
+    assert_eq(1, cm_boost($pdo, 7));
+    assert_eq(10, cm_farm_take($pdo, 7, CM_NOW + CM_FARM_EVERY, 0), 'миграции ещё не было');
+});
+
 test('ферма: кошелёк один во всех чатах Макнеми и у каждого свой', function () {
     $pdo = cm_test_pdo();
     $log = [];
