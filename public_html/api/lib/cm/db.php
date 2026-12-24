@@ -31,6 +31,10 @@ const CM_DEFAULTS = [
     'raid_greet_at' => 0,
     // последний «созвать админов» от участника (reports.php)
     'call_at'       => 0,
+    // «Лаборатория» (lab.php): до какого времени в чате карантин (0 — нет) и
+    // когда бот последний раз сказал о вспышке
+    'quarantine'    => 0,
+    'burst_at'      => 0,
     // этап 3: исход проигравшему в дуэли и кубах — действия в формате
     // триггеров; [] — проигрыш без наказания, исход включает модератор
     'duel_outcome'  => [],
@@ -132,7 +136,7 @@ function cm_private_chat(int $chatId): array {
 // Ключи настроек, которые у каждого чата свои. Всё остальное (фильтры,
 // триггеры, приветствие, правила, «дк», варны…) в чатах сети общее —
 // решение владельца 08.11.2026. Исходы дуэлей и кубов — игровые, по чату.
-const CM_LOCAL_SETTINGS = ['report_code', 'raid_greet_at', 'call_at', 'duel_outcome', 'dice_outcome', 'maknemy', 'solo'];
+const CM_LOCAL_SETTINGS = ['report_code', 'raid_greet_at', 'call_at', 'quarantine', 'burst_at', 'duel_outcome', 'dice_outcome', 'maknemy', 'solo'];
 
 function cm_settings_shared(array $s): array {
     return array_diff_key($s, array_flip(CM_LOCAL_SETTINGS));
