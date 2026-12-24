@@ -269,6 +269,34 @@ function cm_reply(array $ctx, string $text, bool $temp = true, array $o = []): i
     return cm_say($ctx, (int)$ctx['chat']['chat_id'], $text, $o);
 }
 
+// Telegram шлёт уведомление только первым пяти отмеченным в сообщении,
+// остальные видят своё имя, но узнают об этом, лишь открыв чат.
+const CM_PING_MAX = 5;
+
+/**
+ * Кого отмечать, пачками: первая едет в самом сообщении, где уже $taken
+ * отметок, остальные — отдельными сообщениями (cm_ping_rest).
+ */
+function cm_ping_groups(array $ids, int $taken): array {
+    $first = array_splice($ids, 0, max(0, CM_PING_MAX - $taken));
+    return array_merge([$first], array_chunk($ids, CM_PING_MAX));
+}
+
+// Остальные пачки — ответами на сообщение $mid. Возвращает id сообщений.
+function cm_ping_rest(array $ctx, int $chatId, int $mid, array $groups): array {
+    $sent = [];
+    if ($mid <= 0) { return $sent; }
+    foreach (array_slice($groups, 1) as $ids) {
+        $id = cm_say($ctx, $chatId, cm_t('ping_who', ['who' => cm_ping_names($ctx['pdo'], $ids)]), ['reply_to' => $mid]);
+        if ($id > 0) { $sent[] = $id; }
+    }
+    return $sent;
+}
+
+function cm_ping_names(PDO $pdo, array $ids): string {
+    return implode(', ', array_map(function ($id) use ($pdo) { return cm_user_who($pdo, (int)$id); }, $ids));
+}
+
 function cm_reply_err(array $ctx, string $err): void {
     if ($err === 'no_rights') {
         cm_rights_warn($ctx, true);

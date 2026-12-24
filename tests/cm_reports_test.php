@@ -207,6 +207,60 @@ test('репорт в чате админов: пинг там же, «-репо
     assert_eq([[CM_CHAT, $cmdId], [-3000, $cardId]], rp_deleted($log));
 });
 
+// Все сообщения бота с упоминаниями: [id сообщения => [кого отметило]].
+function rp_pings(array $log): array {
+    $out = [];
+    foreach ($log as $i => $c) {
+        if ($c[0] === 'sendMessage' && rp_mentions($c[1])) { $out[5001 + $i] = rp_mentions($c[1]); }
+    }
+    return $out;
+}
+
+// Модераторы 101…100+$n: вместе с создателем и админом Telegram их $n + 2.
+function rp_team(PDO $pdo, int $n): array {
+    for ($i = 101; $i <= 100 + $n; $i++) {
+        cm_person($pdo, $i, 'mod' . $i, 'Мод' . $i);
+        cm_lvl($pdo, $i, 1);
+    }
+    return array_merge([CM_OWNER, CM_ADMIN], $n > 0 ? range(101, 100 + $n) : []);
+}
+
+test('админов много: в сообщении не больше 5 упоминаний (остальным Telegram не шлёт уведомление), отмечены все', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $team = rp_team($pdo, 10);
+    [$cmdId, $cardId, $card] = rp_file($pdo, $log);
+    $pings = rp_pings($log);
+    assert_eq([5, 5, 4], array_values(array_map('count', $pings)));
+    assert_eq(array_merge([30, 20], $team), array_merge(...array_values($pings)), 'каждый ровно один раз, в карточке — первые три');
+    assert_eq($cardId, array_keys($pings)[0]);
+    foreach (array_slice(array_keys($pings), 1) as $mid) {
+        $p = $log[$mid - 5001][1];
+        assert_eq([CM_CHAT, $cardId, 0, false], [$p['chat_id'], $p['reply_parameters']['message_id'], strpos($p['text'], '🔔 '),
+            isset($p['reply_markup'])], 'ответом на карточку, без кнопок');
+    }
+    cm_do(cm_ctx_for($pdo, $log, CM_OWNER), '-репорт 1');
+    $gone = array_column(rp_deleted($log), 1);
+    sort($gone);
+    $want = array_merge([$cmdId], array_keys($pings));
+    sort($want);
+    assert_eq($want, $gone, 'вместе с репортом уходят и сообщения с отметками');
+});
+
+test('карточка не ушла — отдельных отметок нет; трое админов — всё в карточке', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    rp_team($pdo, 1);
+    rp_file($pdo, $log);
+    assert_eq([5], array_values(array_map('count', rp_pings($log))));
+    $pdo = cm_test_pdo();
+    rp_team($pdo, 10);
+    $log = [];
+    $fail = ['sendMessage' => ['ok' => false, 'error_code' => 403, 'description' => 'Forbidden: bot was kicked']];
+    cm_do(cm_ctx_for($pdo, $log, 30, '', rp_reply(), $fail), 'репорт спам');
+    assert_eq(1, count(rp_pings($log)));
+});
+
 test('список открытых жалоб', function () {
     $pdo = cm_test_pdo();
     $log = [];
@@ -254,6 +308,19 @@ test('созвать админов: создатель, админы Telegram �
     assert_eq(cm_t('call_wait', ['min' => 10]), cm_last_text($log), 'участнику — раз в 10 минут');
     assert_eq(true, ca_run($pdo, $log, 8, 'позвать модеров', CM_NOW + 10 + CM_CALL_GAP));
     assert_eq("🚨 U8 зовёт админов!\nOwner, Admin, Модер", cm_last_text($log), 'без причины — без строки');
+});
+
+test('созвать админов: больше четырёх — остальные ответами на созыв, по 5 в сообщении', function () {
+    $pdo = cm_test_pdo();
+    $log = [];
+    $team = rp_team($pdo, 8);
+    assert_eq(true, ca_run($pdo, $log, 7, 'созвать админов рейд'));
+    $pings = rp_pings($log);
+    assert_eq([5, 5, 1], array_values(array_map('count', $pings)), 'автор созыва тоже занимает место');
+    assert_eq(array_merge([7], $team), array_merge(...array_values($pings)));
+    foreach (array_slice(array_keys($pings), 1) as $mid) {
+        assert_eq(array_keys($pings)[0], $log[$mid - 5001][1]['reply_parameters']['message_id']);
+    }
 });
 
 test('созвать админов: звать некого; дк созыв 6 выключает; без префикса — с причиной тоже', function () {

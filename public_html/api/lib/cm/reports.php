@@ -1,7 +1,8 @@
 <?php
 // Репорты: «репорт причина» ответом на сообщение нарушителя. Карточка с
 // кнопками уходит в ту же группу или в привязанный чат админов и отмечает
-// админов группы (cm_call_ids) — им приходит уведомление. Нажимать кнопки
+// админов группы (cm_call_ids) — им приходит уведомление; кто не уместился в
+// предел Telegram, отмечен следом, ответом на карточку. Нажимать кнопки
 // может ранг из раздела «репорты» (по умолчанию 2) — в группе жалобы, а не в
 // чате, где висит карточка. Удалить репорт — кнопкой или «-репорт 12».
 // Здесь же «созвать админов» (раздел «созыв»).
@@ -33,12 +34,10 @@ function cm_report_button_remove(int $id): array {
 
 // $call — кого отметить последней строкой карточки.
 function cm_report_card(array $r, PDO $pdo, array $src, array $call = []): string {
-    $who = [];
-    foreach ($call as $uid) { $who[] = cm_user_who($pdo, (int)$uid); }
     return cm_t('report_card', ['id' => (int)$r['id'], 'chat' => $src['title'], 'from' => cm_user_who($pdo, (int)$r['reporter_id']),
         'to' => cm_user_who($pdo, (int)$r['target_id']), 'reason' => (string)$r['reason'] !== '' ? $r['reason'] : '—',
         'link' => cm_msg_link($src, (int)$r['message_id'])])
-        . ($who ? cm_t('report_call', ['who' => implode(', ', $who)]) : '');
+        . ($call ? "\n" . cm_t('ping_who', ['who' => cm_ping_names($pdo, $call)]) : '');
 }
 
 // Где висит карточка и какой командой её вызвали — строкой в cm_msgs: это
@@ -47,6 +46,13 @@ function cm_report_card(array $r, PDO $pdo, array $src, array $call = []): strin
 // положительные, фильтры и чистка такую строку не видят.
 function cm_report_place_save(PDO $pdo, int $id, int $cardChat, int $cardId, int $cmdId, int $now): void {
     if ($cardId > 0) { cm_msg_log($pdo, $cardChat, $cardId, -$cmdId, 'report-card:' . $id, $now); }
+}
+
+// Сообщения с отметками, что ушли вслед за карточкой: [чат, id].
+function cm_report_pings(PDO $pdo, array $r): array {
+    $st = $pdo->prepare('SELECT chat_id, message_id FROM cm_msgs WHERE at = :t AND text_hash = :h AND user_id <= 0 ORDER BY message_id');
+    $st->execute([':t' => (int)$r['created_at'], ':h' => cm_text_hash('report-ping:' . (int)$r['id'])]);
+    return array_map(function ($p) { return [(int)$p['chat_id'], (int)$p['message_id']]; }, $st->fetchAll(PDO::FETCH_ASSOC));
 }
 
 // [чат карточки, id карточки, id сообщения «репорт …»]; нули — уже не знаем.
@@ -89,8 +95,10 @@ function cm_cmd_report(array $ctx, array $cmd): void {
                    ':why' => $row['reason'], ':n' => $now]);
     $id = (int)$pdo->lastInsertId();
     $dest = (int)$chat['report_chat_id'] !== 0 ? (int)$chat['report_chat_id'] : (int)$chat['chat_id'];
-    $card = cm_say($ctx, $dest, cm_report_card(['id' => $id] + $row, $pdo, $chat, cm_call_ids($ctx)), ['buttons' => cm_report_buttons($id)]);
+    $call = cm_ping_groups(cm_call_ids($ctx), 2);   // две отметки в карточке — автор и нарушитель
+    $card = cm_say($ctx, $dest, cm_report_card(['id' => $id] + $row, $pdo, $chat, $call[0]), ['buttons' => cm_report_buttons($id)]);
     cm_report_place_save($pdo, $id, $dest, $card, (int)($ctx['msg']['message_id'] ?? 0), $now);
+    foreach (cm_ping_rest($ctx, $dest, $card, $call) as $ping) { cm_msg_log($pdo, $dest, $ping, 0, 'report-ping:' . $id, $now); }
     cm_reply($ctx, cm_t('report_sent'));
 }
 
@@ -103,9 +111,10 @@ function cm_report_row(PDO $pdo, int $id): ?array {
 
 /**
  * Удалить репорт: закрыть, если открыт (строка остаётся — видно, кто удалил,
- * и пауза на жалобы не сбрасывается), убрать карточку и само «репорт …» из
- * чата. Карточка старше 48 часов не удаляется — тогда вместо неё короткая
- * строка без кнопок. $cardChat и $cardId — если карточка известна (кнопка).
+ * и пауза на жалобы не сбрасывается), убрать карточку, отметки админов под
+ * ней и само «репорт …» из чата. Карточка старше 48 часов не удаляется —
+ * тогда вместо неё короткая строка без кнопок. $cardChat и $cardId — если
+ * карточка известна (кнопка).
  */
 function cm_report_remove(array $ctx, array $r, int $cardChat = 0, int $cardId = 0): void {
     $pdo = $ctx['pdo'];
@@ -115,6 +124,9 @@ function cm_report_remove(array $ctx, array $r, int $cardChat = 0, int $cardId =
     [$chat, $card, $cmdId] = cm_report_place($pdo, $r);
     if ($cardId === 0) { [$cardChat, $cardId] = [$chat, $card]; }
     if ($cmdId > 0) { ($ctx['send'])('deleteMessage', ['chat_id' => (int)$r['chat_id'], 'message_id' => $cmdId]); }
+    foreach (cm_report_pings($pdo, $r) as [$pingChat, $ping]) {
+        ($ctx['send'])('deleteMessage', ['chat_id' => $pingChat, 'message_id' => $ping]);
+    }
     if ($cardId === 0) { return; }
     if (!cm_ok(($ctx['send'])('deleteMessage', ['chat_id' => $cardChat, 'message_id' => $cardId]))) {
         ($ctx['send'])('editMessageText', ['chat_id' => $cardChat, 'message_id' => $cardId]
@@ -282,7 +294,8 @@ function cm_call_ids(array $ctx): array {
 }
 
 /**
- * Ники всех, кого зовём, с упоминанием — им придёт уведомление. Причина —
+ * Ники всех, кого зовём, с упоминанием — им придёт уведомление (кто не
+ * уместился в предел Telegram — следом, ответами на созыв). Причина —
  * остаток строки и вторая строка. Участникам — раз в 10 минут на чат (иначе
  * это кнопка «разбудить всех админов»), модераторам и админам — без паузы.
  * Ответ постоянный: админ должен его найти.
@@ -305,8 +318,8 @@ function cm_cmd_call_admins(array $ctx, array $cmd): void {
     }
     $s['call_at'] = $now;
     cm_settings_save($pdo, $ctx['chat'], $s, $now);
-    $who = [];
-    foreach ($ids as $uid) { $who[] = cm_user_who($pdo, $uid); }
-    cm_reply($ctx, cm_t('call_done', ['from' => cm_actor_name($ctx)]) . cm_reason_line(cm_reason($cmd['args'], $cmd['body']))
-        . "\n" . implode(', ', $who), false);
+    $call = cm_ping_groups($ids, 1);   // одна отметка — сам автор созыва
+    $mid = cm_reply($ctx, cm_t('call_done', ['from' => cm_actor_name($ctx)]) . cm_reason_line(cm_reason($cmd['args'], $cmd['body']))
+        . "\n" . cm_ping_names($pdo, $call[0]), false);
+    cm_ping_rest($ctx, (int)$ctx['chat']['chat_id'], $mid, $call);
 }
