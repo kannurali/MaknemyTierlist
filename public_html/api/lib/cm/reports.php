@@ -1,10 +1,14 @@
 <?php
 // Репорты: «репорт причина» ответом на сообщение нарушителя. Карточка с
-// кнопками уходит в ту же группу или в привязанный чат админов. Нажимать
-// кнопки может ранг из раздела «репорты» (по умолчанию 2) — в группе жалобы,
-// а не в чате, где висит карточка. Здесь же «созвать админов» (раздел «созыв»).
+// кнопками уходит в ту же группу или в привязанный чат админов и отмечает
+// админов группы (cm_call_ids) — им приходит уведомление. Нажимать кнопки
+// может ранг из раздела «репорты» (по умолчанию 2) — в группе жалобы, а не в
+// чате, где висит карточка. Удалить репорт — кнопкой или «-репорт 12».
+// Здесь же «созвать админов» (раздел «созыв»).
 
 const CM_REPORT_GAP = 300;
+// Начало карточки (report_card в texts.php): по нему «-репорт» ответом узнаёт номер.
+const CM_REPORT_CARD_RE = '~^⚠\x{FE0F}?\s*Жалоба #(\d{1,9}) ~u';
 
 function cm_msg_link(array $chat, int $msgId): string {
     if ((string)$chat['username'] !== '') { return 'https://t.me/' . $chat['username'] . '/' . $msgId; }
@@ -15,15 +19,42 @@ function cm_msg_link(array $chat, int $msgId): string {
 function cm_report_buttons(int $id): array {
     $d = 'cm:r:' . $id . ':';
     return [
-        [['text' => cm_t('report_btn_del'), 'callback_data' => $d . 'd'], ['text' => cm_t('report_btn_mute'), 'callback_data' => $d . 'm']],
-        [['text' => cm_t('report_btn_ban'), 'callback_data' => $d . 'b'], ['text' => cm_t('report_btn_no'), 'callback_data' => $d . 'x']],
+        [['text' => cm_t('report_btn_del'), 'callback_data' => $d . 'd']],
+        [['text' => cm_t('report_btn_mute'), 'callback_data' => $d . 'm'], ['text' => cm_t('report_btn_ban'), 'callback_data' => $d . 'b']],
+        [['text' => cm_t('report_btn_no'), 'callback_data' => $d . 'x']],
+        cm_report_button_remove($id),
     ];
 }
 
-function cm_report_card(array $r, PDO $pdo, array $src): string {
-    return cm_t('report_card', ['chat' => $src['title'], 'from' => cm_user_who($pdo, (int)$r['reporter_id']),
+// Ряд «Удалить репорт»: остаётся и на разобранной карточке.
+function cm_report_button_remove(int $id): array {
+    return [['text' => cm_t('report_btn_remove'), 'callback_data' => 'cm:r:' . $id . ':c']];
+}
+
+// $call — кого отметить последней строкой карточки.
+function cm_report_card(array $r, PDO $pdo, array $src, array $call = []): string {
+    $who = [];
+    foreach ($call as $uid) { $who[] = cm_user_who($pdo, (int)$uid); }
+    return cm_t('report_card', ['id' => (int)$r['id'], 'chat' => $src['title'], 'from' => cm_user_who($pdo, (int)$r['reporter_id']),
         'to' => cm_user_who($pdo, (int)$r['target_id']), 'reason' => (string)$r['reason'] !== '' ? $r['reason'] : '—',
-        'link' => cm_msg_link($src, (int)$r['message_id'])]);
+        'link' => cm_msg_link($src, (int)$r['message_id'])])
+        . ($who ? cm_t('report_call', ['who' => implode(', ', $who)]) : '');
+}
+
+// Где висит карточка и какой командой её вызвали — строкой в cm_msgs: это
+// нужно, только пока Telegram даёт удалять (48 часов), и чистится вместе с
+// журналом. user_id — id сообщения «репорт …» с минусом: у людей id
+// положительные, фильтры и чистка такую строку не видят.
+function cm_report_place_save(PDO $pdo, int $id, int $cardChat, int $cardId, int $cmdId, int $now): void {
+    if ($cardId > 0) { cm_msg_log($pdo, $cardChat, $cardId, -$cmdId, 'report-card:' . $id, $now); }
+}
+
+// [чат карточки, id карточки, id сообщения «репорт …»]; нули — уже не знаем.
+function cm_report_place(PDO $pdo, array $r): array {
+    $st = $pdo->prepare('SELECT chat_id, message_id, user_id FROM cm_msgs WHERE at = :t AND text_hash = :h AND user_id <= 0 LIMIT 1');
+    $st->execute([':t' => (int)$r['created_at'], ':h' => cm_text_hash('report-card:' . (int)$r['id'])]);
+    $p = $st->fetch(PDO::FETCH_ASSOC);
+    return $p ? [(int)$p['chat_id'], (int)$p['message_id'], -(int)$p['user_id']] : [0, 0, 0];
 }
 
 function cm_cmd_report(array $ctx, array $cmd): void {
@@ -58,17 +89,44 @@ function cm_cmd_report(array $ctx, array $cmd): void {
                    ':why' => $row['reason'], ':n' => $now]);
     $id = (int)$pdo->lastInsertId();
     $dest = (int)$chat['report_chat_id'] !== 0 ? (int)$chat['report_chat_id'] : (int)$chat['chat_id'];
-    cm_say($ctx, $dest, cm_report_card($row, $pdo, $chat), ['buttons' => cm_report_buttons($id)]);
+    $card = cm_say($ctx, $dest, cm_report_card(['id' => $id] + $row, $pdo, $chat, cm_call_ids($ctx)), ['buttons' => cm_report_buttons($id)]);
+    cm_report_place_save($pdo, $id, $dest, $card, (int)($ctx['msg']['message_id'] ?? 0), $now);
     cm_reply($ctx, cm_t('report_sent'));
 }
 
-function cm_report_callback(array $ctx, array $q, int $id, string $act): string {
-    if (!in_array($act, ['d', 'm', 'b', 'x'], true)) { return ''; }
-    $pdo = $ctx['pdo'];
+function cm_report_row(PDO $pdo, int $id): ?array {
     $st = $pdo->prepare('SELECT * FROM cm_reports WHERE id = :id');
     $st->execute([':id' => $id]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
-    if (!$r || $r['status'] !== 'open') { return cm_t('report_closed'); }
+    return $r ?: null;
+}
+
+/**
+ * Удалить репорт: закрыть, если открыт (строка остаётся — видно, кто удалил,
+ * и пауза на жалобы не сбрасывается), убрать карточку и само «репорт …» из
+ * чата. Карточка старше 48 часов не удаляется — тогда вместо неё короткая
+ * строка без кнопок. $cardChat и $cardId — если карточка известна (кнопка).
+ */
+function cm_report_remove(array $ctx, array $r, int $cardChat = 0, int $cardId = 0): void {
+    $pdo = $ctx['pdo'];
+    $id = (int)$r['id'];
+    $pdo->prepare("UPDATE cm_reports SET status = 'deleted', handled_by = :b, handled_at = :n WHERE id = :id AND status = 'open'")
+        ->execute([':b' => $ctx['actor'], ':n' => $ctx['now'], ':id' => $id]);
+    [$chat, $card, $cmdId] = cm_report_place($pdo, $r);
+    if ($cardId === 0) { [$cardChat, $cardId] = [$chat, $card]; }
+    if ($cmdId > 0) { ($ctx['send'])('deleteMessage', ['chat_id' => (int)$r['chat_id'], 'message_id' => $cmdId]); }
+    if ($cardId === 0) { return; }
+    if (!cm_ok(($ctx['send'])('deleteMessage', ['chat_id' => $cardChat, 'message_id' => $cardId]))) {
+        ($ctx['send'])('editMessageText', ['chat_id' => $cardChat, 'message_id' => $cardId]
+            + cm_text_params(cm_t('report_removed', ['id' => $id])));
+    }
+}
+
+function cm_report_callback(array $ctx, array $q, int $id, string $act): string {
+    if (!in_array($act, ['d', 'm', 'b', 'x', 'c'], true)) { return ''; }
+    $pdo = $ctx['pdo'];
+    $r = cm_report_row($pdo, $id);
+    if ($r === null || ($r['status'] !== 'open' && $act !== 'c')) { return cm_t('report_closed'); }
     $src = cm_chat_row($pdo, (int)$r['chat_id']);
     if ($src === null) { return cm_t('report_closed'); }
     $sctx = $ctx;
@@ -77,6 +135,11 @@ function cm_report_callback(array $ctx, array $q, int $id, string $act): string 
     $sctx['rank'] = cm_rank($sctx, (int)$ctx['actor']);
     $need = cm_need_level($src, 'репорты', 2);
     if ($sctx['rank'] < $need) { return cm_t('no_rank', ['need' => $need]); }
+    $qm = is_array($q['message'] ?? null) ? $q['message'] : [];
+    if ($act === 'c') {
+        cm_report_remove($ctx, $r, (int)($qm['chat']['id'] ?? 0), (int)($qm['message_id'] ?? 0));
+        return cm_t('report_removed', ['id' => $id]);
+    }
     $target = ['id' => (int)$r['target_id'], 'is_bot' => false];
     $err = '';
     if ($act === 'd') {
@@ -92,15 +155,45 @@ function cm_report_callback(array $ctx, array $q, int $id, string $act): string 
     $pdo->prepare('UPDATE cm_reports SET status = :s, handled_by = :b, handled_at = :n WHERE id = :id')
         ->execute([':s' => $act === 'x' ? 'rejected' : 'done', ':b' => $ctx['actor'], ':n' => $ctx['now'], ':id' => $id]);
     $what = ['d' => 'удалено', 'm' => 'мут 1 ч', 'b' => 'бан', 'x' => 'отклонено'][$act];
-    $qm = is_array($q['message'] ?? null) ? $q['message'] : [];
     // Разметка карточки (ники-ссылки) — из самого сообщения: текст карточки
     // идёт первым, её смещения не сдвигаются.
     ($ctx['send'])('editMessageText', [
         'chat_id' => (int)($qm['chat']['id'] ?? 0), 'message_id' => (int)($qm['message_id'] ?? 0),
     ] + cm_text_params((string)($qm['text'] ?? '') . "\n\n" . cm_t('report_result',
             ['who' => cm_user_who($pdo, (int)$ctx['actor'], true), 'what' => $what]), (array)($qm['entities'] ?? []))
-      + ['link_preview_options' => ['is_disabled' => true]]);
+      + ['link_preview_options' => ['is_disabled' => true],
+         'reply_markup' => ['inline_keyboard' => [cm_report_button_remove($id)]]]);
     return cm_t('report_handled');
+}
+
+// «-репорт 12» (номер — в карточке и в «репорты») или ответом на карточку.
+// Репорт — своей сети чатов либо тот, чьи жалобы приходят в этот чат.
+function cm_cmd_report_del(array $ctx, array $cmd): void {
+    $pdo = $ctx['pdo'];
+    $id = 0;
+    $cardId = 0;
+    $reply = cm_reply_of($ctx['msg']);
+    if (preg_match('~^[#№]?\s*([1-9]\d{0,8})$~u', trim($cmd['args']), $m)) {
+        $id = (int)$m[1];
+    } elseif (trim($cmd['args']) === '' && $reply !== null && !empty($reply['from']['is_bot'])
+        && preg_match(CM_REPORT_CARD_RE, (string)($reply['text'] ?? ''), $m)) {
+        $id = (int)$m[1];
+        $cardId = (int)($reply['message_id'] ?? 0);
+    }
+    if ($id === 0) {
+        cm_reply($ctx, cm_t('report_del_usage'));
+        return;
+    }
+    $chatId = (int)$ctx['chat']['chat_id'];
+    $r = cm_report_row($pdo, $id);
+    $src = $r === null ? null : cm_chat_row($pdo, (int)$r['chat_id']);
+    if ($src === null || ($r['status'] === 'deleted' && $cardId === 0)
+        || (!in_array((int)$src['chat_id'], cm_scope($ctx), true) && (int)$src['report_chat_id'] !== $chatId)) {
+        cm_reply($ctx, cm_t('report_unknown', ['id' => $id]));
+        return;
+    }
+    cm_report_remove($ctx, $r, $cardId > 0 ? $chatId : 0, $cardId);
+    cm_reply($ctx, cm_t('report_removed', ['id' => $id]));
 }
 
 function cm_cmd_report_list(array $ctx, array $cmd): void {
