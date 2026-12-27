@@ -85,6 +85,10 @@
     durakLead: "до 8 игроков, колода 36 или 52, 30\u00a0секунд на\u00a0ход",
     durakDesc: "Открой комнату в\u00a0чате группы словом",
     durakWord: "дурак",
+    poker: "Покер",
+    pokerLead: "Техасский холдем на\u00a0монеты, от\u00a02 до\u00a06 игроков",
+    pokerDesc: "Открой стол в\u00a0чате группы словом",
+    pokerWord: "покер",
     lab: "Лаборатория",
     labLead: "Вырасти свой вирус и\u00a0зарази весь чат",
     labPlay: "Открыть лабораторию",
@@ -1564,6 +1568,36 @@
     return card;
   }
 
+  function buildPoker() {
+    var card = el("section", "tgm-card tgm-poker");
+    card.setAttribute("aria-labelledby", "tgm-t-poker");
+    var art = el("div", "tgm-art tgm-poker-art");
+    var cap = el("div", "tgm-cap");
+    var h = el("h2", "tgm-name", T.poker);
+    h.id = "tgm-t-poker";
+    cap.appendChild(h);
+    cap.appendChild(el("p", "tgm-desc", T.pokerLead));
+    art.appendChild(cap);
+    card.appendChild(art);
+    var bodyEl = el("div", "tgm-body tgm-mafia-body");
+    var p = el("p", "tgm-mafia-how");
+    var ico = el("span", "tgm-mafia-ico tgm-poker-ico");
+    ico.setAttribute("aria-hidden", "true");
+    ico.appendChild(svgIcon(ICONS.chat));
+    p.appendChild(ico);
+    var line = el("span", "tgm-mafia-text");
+    line.appendChild(document.createTextNode(T.pokerDesc + " "));
+    var word = el("span", "tgm-word");
+    word.appendChild(el("span", "tgm-q", "\u00ab"));
+    word.appendChild(document.createTextNode(T.pokerWord));
+    word.appendChild(el("span", "tgm-q", "\u00bb"));
+    line.appendChild(word);
+    p.appendChild(line);
+    bodyEl.appendChild(p);
+    card.appendChild(bodyEl);
+    return card;
+  }
+
   function buildLab() {
     var card = el("section", "tgm-card tgm-lab");
     card.setAttribute("aria-labelledby", "tgm-t-lab");
@@ -1688,6 +1722,7 @@
     col.appendChild(buildMafia());
     col.appendChild(buildSea());
     col.appendChild(buildDurak());
+    col.appendChild(buildPoker());
     root.appendChild(col);
     root.appendChild(buildSheet());
     syncLevels();

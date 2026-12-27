@@ -17,7 +17,8 @@
 // dr<id> — партия в шашки (js/tg-checkers.js, api/cm_checkers.php).
 // sb<id> — комната «Морского боя» (js/tg-sea.js, api/cm_sea.php,
 // api/lib/cm/sea.php). dk<id> — комната «Дурака» (js/tg-durak.js,
-// api/cm_durak.php, api/lib/cm/durak.php). lab — своя «Лаборатория»
+// api/cm_durak.php, api/lib/cm/durak.php). pk<id> — стол «Покера»
+// (js/tg-poker.js, api/cm_poker.php, api/lib/cm/poker.php). lab — своя «Лаборатория»
 // (js/tg-lab.js, api/cm_lab.php, api/lib/cm/lab.php).
 require_once __DIR__ . '/api/lib/tg_pages.php';
 header('Cache-Control: no-cache, must-revalidate');
@@ -34,7 +35,8 @@ $tgMafia = preg_match('/^mf[1-9][0-9]{0,9}\z/', $tgStart) === 1;
 $tgCheckers = preg_match('/^dr[1-9][0-9]{0,9}\z/', $tgStart) === 1;
 $tgSea = preg_match('/^sb[1-9][0-9]{0,9}\z/', $tgStart) === 1;
 $tgDurak = preg_match('/^dk[1-9][0-9]{0,9}\z/', $tgStart) === 1;
-$tgGo = $tgChess || $tgMafia || $tgCheckers || $tgSea || $tgDurak || $tgGame !== '' ? '' : tg_page_path($tgStart);
+$tgPoker = preg_match('/^pk[1-9][0-9]{0,9}\z/', $tgStart) === 1;
+$tgGo = $tgChess || $tgMafia || $tgCheckers || $tgSea || $tgDurak || $tgPoker || $tgGame !== '' ? '' : tg_page_path($tgStart);
 $tgMap = [];
 foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 ?>
@@ -88,6 +90,13 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <base href="/" />
 <link rel="stylesheet" href="css/tg-durak.css?v=2" />
 <script src="js/tg-durak.js?v=2" defer></script>
+<?php elseif ($tgPoker): ?>
+<title>Покер — MAKNEMY</title>
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<base href="/" />
+<link rel="stylesheet" href="css/tg-poker.css?v=1" />
+<script src="js/tg-poker-cards.js?v=1" defer></script>
+<script src="js/tg-poker.js?v=1" defer></script>
 <?php elseif ($tgLab): ?>
 <title>Лаборатория — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
@@ -98,8 +107,8 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <title>Игры — MAKNEMY</title>
 <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <base href="/" />
-<link rel="stylesheet" href="css/tg-games.css?v=7" />
-<script src="js/tg-games.js?v=7" defer></script>
+<link rel="stylesheet" href="css/tg-games.css?v=8" />
+<script src="js/tg-games.js?v=8" defer></script>
 <?php else: ?>
 <meta name="nx-tg-pages" content="<?= htmlspecialchars(json_encode($tgMap), ENT_QUOTES, 'UTF-8') ?>" />
 <base href="/" />
@@ -135,6 +144,9 @@ foreach (TG_PAGES as $tgKey => $tgPage) { $tgMap[$tgKey] = $tgPage[0]; }
 <?php elseif ($tgDurak): ?>
 <main class="dk" id="dk" aria-busy="true"></main>
 <noscript><p class="dk-noscript">Включите JavaScript, чтобы играть в дурака.</p></noscript>
+<?php elseif ($tgPoker): ?>
+<main class="pk" id="pk" aria-busy="true"></main>
+<noscript><p class="pk-noscript">Включите JavaScript, чтобы играть в покер.</p></noscript>
 <?php elseif ($tgLab): ?>
 <main class="tl" id="tl" aria-busy="true"></main>
 <noscript><p class="tl-noscript">Включите JavaScript, чтобы открыть лабораторию.</p></noscript>

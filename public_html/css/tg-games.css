@@ -1093,6 +1093,25 @@ button { font: inherit; color: inherit; }
   color: #8a6627;
 }
 
+.tgm-poker-art {
+  background: linear-gradient(90deg, #10214a 34%, rgba(16, 33, 74, .72) 52%, rgba(16, 33, 74, 0) 76%), #10214a url("../assets/poker/menu.webp?v=1") right 40% / auto 130% no-repeat;
+}
+.tgm-poker .tgm-cap {
+  max-width: 58%;
+}
+.tgm-poker .tgm-name {
+  color: #f6ecd4;
+}
+.tgm-poker .tgm-desc {
+  color: #c6cfe2;
+}
+.tgm-poker-ico {
+  color: #d8b468;
+}
+:root[data-scheme="light"] .tgm-poker-ico {
+  color: #1d3d6e;
+}
+
 .tgm-lab-art {
   --lb-a: #072531;
   --lb-b: #1f7488;
