@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Покер Maknemy: карты, фишки, стол</title>
+<meta name="claude:search" content="Макет покера для мини-приложения: живой экран стола на телефоне, комната и правила, фишки с шутом и ромбами: красная 1, зелёная 10, чёрная 100 монет и полная колода из 52 карт в стиле ар-деко. Можно нажимать на фишки, собирать ставку, листать правила и смотреть карты по мастям. Синее сукно, чёрная кожа, золото.">
+<style>
+@font-face{font-family:"Poiret One";src:url({{F_CYR}}) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Poiret One";src:url({{F_LAT}}) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+:root{color-scheme:dark;--bg:#0b1730;--bg2:#101f3f;--panel:#142549;--line:rgba(236,210,154,.2);--ink:#f3eee1;--mute:#a9b4ca;--gl:#ecd29a;--g:#c79f55;--gd:#8b6527;--red:#a01420;--dark:#141821;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--deco:"Poiret One",var(--ui);--out:cubic-bezier(.2,.75,.25,1)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+button{font:inherit;color:inherit;margin:0;padding:0;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--gl);outline-offset:3px}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2{font-family:var(--deco);font-weight:400;-webkit-text-stroke:.6px currentColor;line-height:1.05}
+.pk-svg{display:block;width:100%;height:auto}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 20px 72px;display:grid;grid-template-columns:390px minmax(0,1fr);gap:0 56px;align-items:start}
+.phone{position:sticky;top:20px;width:390px}
+.side{display:grid;gap:56px}
+.side h1{font-size:52px}
+.lead{margin-top:10px;max-width:56ch;color:var(--mute)}
+h2{font-size:32px}
+.sec>p{margin-top:8px;max-width:62ch;color:var(--mute)}
+
+.tabs{display:flex;gap:4px;margin-bottom:12px;padding:4px;border-radius:14px;background:var(--bg2)}
+.tabs button{flex:1;height:44px;border-radius:10px;color:var(--mute);font-weight:600}
+.tabs button[aria-selected=true]{background:var(--gl);color:#2b1f08}
+
+.app{position:relative;display:flex;flex-direction:column;min-height:764px;border-radius:26px;overflow:hidden;background:radial-gradient(120% 46% at 50% 0,#1b3768,rgba(27,55,104,0) 72%),#0a1428;box-shadow:0 0 0 1px rgba(236,210,154,.22),0 30px 60px -30px #000}
+.hd{flex:none;display:flex;align-items:center;gap:8px;padding:12px 14px 4px}
+.hd-t{flex:1}
+.hd b{display:block;font:400 25px/1 var(--deco);-webkit-text-stroke:.6px currentColor}
+.hd span{display:block;margin-top:3px;color:var(--mute);font-size:13px;line-height:1.2}
+.pill{display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 15px;border-radius:22px;background:rgba(236,210,154,.1);box-shadow:inset 0 0 0 1px var(--line);font-size:14.5px;font-weight:600}
+.pill svg,.x svg{width:19px;height:19px;fill:none;stroke:var(--gl);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.felt{position:relative;flex:none;width:100%;aspect-ratio:390/490;margin-top:0;background:url({{TABLE}}) center/100% 100% no-repeat;filter:none}
+.seat{position:absolute;isolation:isolate;width:92px;margin-left:-46px;text-align:center;font-size:13px;line-height:1.2}
+.ava{position:relative;display:grid;place-items:center;width:46px;height:46px;margin:0 auto;border-radius:50%;background:var(--c);color:#fff;font:700 19px/1 var(--ui);box-shadow:0 0 0 2px #0a0d14,0 0 0 3.5px var(--g),0 6px 12px rgba(0,0,0,.6)}
+.seat.off .ava{filter:grayscale(.8) brightness(.6);box-shadow:0 0 0 2px #0a0d14,0 0 0 3px #4b5468}
+.nm{position:relative;z-index:1;display:inline-block;margin-top:-6px;padding:3px 9px 4px;border-radius:9px;background:rgba(8,13,24,.92);box-shadow:0 0 0 1px rgba(236,210,154,.26)}
+.nm b{display:block;font-weight:600}
+.nm i{font-style:normal;color:var(--gl);font-variant-numeric:tabular-nums}
+.seat.off .nm b,.seat.off .nm i{color:#8d97ab}
+.hole{position:absolute;left:50%;top:-17px;width:27px;margin-left:-13.5px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6));transform-origin:50% 100%}
+.hole.a{transform:rotate(-15deg)}.hole.b{transform:rotate(13deg)}
+.dealer{position:absolute;right:-10px;top:16px;z-index:2;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fffaf0,#dccfae);box-shadow:0 0 0 1px #6b4d1a,0 2px 4px rgba(0,0,0,.6);color:#3a2a0c;font-size:13px;font-weight:800;line-height:1}
+.st{position:relative;display:block;width:var(--d);height:calc(var(--d)*(.86 + .131*(var(--n) - 1)));flex:none}
+.st img{position:absolute;left:0;width:var(--d);height:var(--d);bottom:calc(var(--d)*(-.07 + .131*var(--k)))}
+.st::before{content:"";position:absolute;left:-6%;right:-10%;bottom:-3%;height:calc(var(--d)*.72);border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),rgba(0,0,0,0))}
+.bet{position:absolute;display:flex;align-items:flex-end;gap:2px;transform:translate(-50%,-50%);font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
+.bet em{white-space:nowrap;font-style:normal;margin-left:5px;align-self:center}
+.board{position:absolute;left:50%;top:50%;width:60%;display:flex;gap:1.9%;transform:translate(-50%,0)}
+.board>*{flex:1 1 0;border-radius:5px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
+.slot{aspect-ratio:5/7;border-radius:6px;box-shadow:inset 0 0 0 1.5px rgba(236,210,154,.42);filter:none!important;background:rgba(5,12,28,.28)}
+.board .hot,.hand .hot{outline:2.5px solid var(--gl);outline-offset:0}
+.pot{left:51%;top:71%}
+.pot em{font:700 17px/1 var(--ui);color:#fff}
+.mine{left:64%;top:88%;transform:translate(-50%,-100%)}
+
+.me{position:relative;z-index:2;flex:1;display:flex;align-items:flex-start;gap:12px;margin-top:-84px;padding:0 14px 6px}
+.hand{position:relative;flex:none;width:134px;height:126px}
+.hand>div{position:absolute;top:4px;width:82px;border-radius:7px;filter:drop-shadow(0 6px 8px rgba(0,0,0,.55))}
+.hand>div:first-child{left:2px;transform:rotate(-5deg)}.hand>div:last-child{left:50px;top:6px;transform:rotate(5deg)}
+.info{flex:1;padding-top:84px}
+.combo{display:block;width:100%;text-align:left}
+.combo{line-height:1.2}.combo b{font-size:15.5px}
+.combo span{color:var(--mute);font-size:13.5px}
+.purse{margin-top:4px;font-size:14.5px;line-height:1.2;color:var(--gl);font-weight:700;font-variant-numeric:tabular-nums}
+.dock{flex:none;padding:8px 14px 14px;background:#0a1428;border-top:1px solid var(--line)}
+.rack{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.rack button.chip{width:60px;border-radius:30px;transition:transform .18s var(--out)}
+.rack button.chip:active{transform:scale(.9)}
+.rack .chip span{display:block;margin-top:3px;font-size:14px;font-weight:700;line-height:1.2;color:var(--gl)}
+.rack img{display:block;width:60px;height:60px;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55))}
+.sum{flex:1;text-align:right;line-height:1.2}
+.sum small{display:block;color:var(--mute);font-size:13px}
+.sum b{font:800 24px/1.15 var(--ui);font-variant-numeric:tabular-nums}
+.x{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:rgba(236,210,154,.1)}
+.x[disabled]{display:none}
+.acts{display:grid;grid-template-columns:86px minmax(0,1fr) 104px;gap:8px}
+.btn{height:52px;border-radius:13px;font-weight:700;background:#1a2c52;box-shadow:inset 0 0 0 1px rgba(236,210,154,.24);transition:transform .16s var(--out)}
+.btn:active{transform:scale(.97)}
+.btn.main{background:linear-gradient(180deg,#f5e0b0,#d8b468 55%,#b98d40);box-shadow:inset 0 1px 0 rgba(255,250,230,.9);color:#2b1f08}
+.fly{position:fixed;z-index:50;width:60px;height:60px;pointer-events:none}
+
+.room{display:flex;flex-direction:column;flex:1;min-height:0}
+.room .pic{flex:none;height:300px;background:linear-gradient(180deg,rgba(10,20,40,0) 76%,#0a1428),var(--hero) 50% 60%/cover}
+.room .in{flex:1;display:flex;flex-direction:column;padding:0 16px 16px}
+.room h3{font:400 42px/1 var(--deco);-webkit-text-stroke:.9px currentColor}
+.room p{margin-top:6px;color:var(--mute);font-size:15px}
+.who{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:18px 0 16px;text-align:center;font-size:13px}
+.who .ava{width:44px;height:44px;margin-bottom:7px}
+.who .free{background:none;box-shadow:inset 0 0 0 1.5px rgba(236,210,154,.4);color:var(--mute)}
+.set{border-top:1px solid var(--line)}
+.set li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}
+.set b{color:var(--gl);font-weight:700}
+.room .go{margin-top:auto;display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;padding-top:12px}
+
+.sheet{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:#0d1a35;transform:translateY(102%);visibility:hidden;transition:transform .38s var(--out),visibility 0s .38s}
+.sheet.on{transform:none;visibility:visible;transition:transform .38s var(--out)}
+.sheet .seg{flex:none;display:flex;gap:4px;margin:8px 14px 0;padding:4px;border-radius:13px;background:#08112a}
+.seg button{flex:1;height:44px;border-radius:9px;color:var(--mute);font-size:14.5px;font-weight:600}
+.seg button[aria-selected=true]{background:#20386a;color:#fff}
+.body{flex:1;overflow-y:auto;padding:14px 14px 28px;overscroll-behavior:contain}
+.body>p{color:var(--mute);font-size:15px;margin-bottom:10px}
+.cb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.cb b{font-size:16px;line-height:1.2}.cb p{color:var(--mute);font-size:13.5px;line-height:1.35}
+.cb .cs{grid-row:1/3;grid-column:2;display:flex;gap:3px}
+.cs>div{width:29px;border-radius:3px;overflow:hidden}.cs .dim{opacity:.34}
+.cb.now{margin:0 -14px;padding:11px 14px;background:#20386a;border-color:transparent}
+.cb.now+.cb{border-color:transparent}
+.cb.now em{grid-column:1/-1;font-style:normal;color:var(--gl);font-weight:700;font-size:13.5px}
+.cb.now .cs{grid-row:2/4}
+.step{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 10px;padding:12px 0;border-top:1px solid var(--line)}
+.step>i{font:400 30px/1 var(--deco);-webkit-text-stroke:.8px currentColor;font-style:normal;color:var(--gl)}
+.step b{font-size:16px}.step p{color:var(--mute);font-size:14.5px;line-height:1.42}
+.step .cs{margin-top:8px;display:flex;gap:4px}.step .cs>div{width:36px}
+.step .cs .gap{width:8px}
+.mv{padding:12px 0;border-top:1px solid var(--line)}
+.mv b{font-size:16px}.mv span{color:var(--gl);font-size:14px}.mv p{color:var(--mute);font-size:14.5px;line-height:1.42}
+.vals{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin-top:6px;font-size:14px;font-weight:600}
+.vals img{display:block;width:72px;margin:0 auto 6px}
+
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:22px;text-align:center}
+.chips img.big{display:block;width:100%;max-width:236px;margin:0 auto;filter:drop-shadow(0 16px 18px rgba(0,0,0,.5))}
+.chips b{display:block;margin-top:12px;font:400 26px/1.1 var(--deco);-webkit-text-stroke:.7px currentColor}
+.sumup{display:flex;align-items:flex-end;flex-wrap:wrap;gap:14px 22px;margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.sumup p{align-self:center;font-size:18px}
+.suits{display:flex;gap:8px;margin:18px 0}
+.suits button{display:grid;place-items:center;width:56px;height:48px;border-radius:12px;background:var(--bg2);box-shadow:inset 0 0 0 1px var(--line)}
+.suits button[aria-selected=true]{background:#f8f5ee}
+.suits svg{width:24px;height:24px;fill:var(--ink)}
+.suits button[aria-selected=true] svg{fill:var(--sc)}
+.court{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.rest{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:14px}
+.court>div,.rest>div{filter:drop-shadow(0 8px 10px rgba(0,0,0,.4))}
+
+@media(max-width:1000px){
+.wrap{grid-template-columns:minmax(0,1fr);gap:44px;padding:16px 16px 56px}
+.phone{position:static;width:100%;max-width:430px;margin:0 auto}
+.side h1{font-size:40px}
+}
+@media(max-width:379px){.pot em{font-size:15.5px}.hand{transform:scale(.92);transform-origin:0 0;margin-right:-10px}}
+@media(max-width:600px){
+.wrap{padding:10px 0 48px}.side{padding:0 16px;gap:44px}
+.tabs{margin:0 10px 10px}.app{border-radius:0;box-shadow:none}
+.chips{gap:10px}.chips b{font-size:19px}
+.court{grid-template-columns:repeat(2,minmax(0,1fr))}.rest{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="phone">
+  <div class="tabs" role="tablist" id="tabs"><button role="tab" data-v="room">Комната</button><button role="tab" data-v="table" aria-selected="true">Стол</button><button role="tab" data-v="rules">Правила</button></div>
+  <div class="app" id="app">
+    <div class="room" id="room" hidden>
+      <div class="pic" role="img" aria-label="Карты и фишки с шутом на синем сукне"></div>
+      <div class="in">
+        <h3>Покер</h3>
+        <p>Техасский холдем на монеты, от 2 до 6 игроков</p>
+        <ul class="who" id="who"></ul>
+        <ul class="set"><li>Вход за стол <b>500 монет</b></li><li>Блайнды <b>5 и 10</b></li><li>Время на ход <b>30 секунд</b></li></ul>
+        <div class="go"><button class="btn" data-rules="deal">Правила</button><button class="btn main" id="sit">Сесть за стол</button></div>
+      </div>
+    </div>
+    <div id="table" style="display:contents">
+      <div class="hd"><div class="hd-t"><b>Покер</b><span>Ваш ход, осталось 24 с</span></div><button class="pill" data-rules="combo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C7 4 10 4.4 12 6.2 14 4.4 17 4 20 5.5V19c-3-1.4-6-1-8 .8-2-1.8-5-2.2-8-.8zM12 6.2v13.4"/></svg>Правила</button></div>
+      <div class="felt" id="felt"></div>
+      <div class="me">
+        <div class="hand" id="hand"></div>
+        <div class="info"><button class="combo" data-rules="combo" data-now="1"><b>Две пары:</b> <span>дамы и десятки</span></button><p class="purse" id="purse"></p></div>
+      </div>
+      <div class="dock">
+        <div class="rack" id="rack"></div>
+        <div class="acts"><button class="btn" id="fold">Пас</button><button class="btn main" id="main"></button><button class="btn" id="all">Ва-банк</button></div>
+      </div>
+    </div>
+    <div class="sheet" id="sheet" aria-hidden="true">
+      <div class="hd"><div class="hd-t"><b>Правила</b></div><button class="x" id="close" aria-label="Закрыть правила"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="seg" role="tablist" id="seg"><button role="tab" data-s="combo">Комбинации</button><button role="tab" data-s="deal">Раздача</button><button role="tab" data-s="move">Ходы</button></div>
+      <div class="body" id="body" tabindex="0"></div>
+    </div>
+  </div>
+</div>
+<div class="side">
+  <header><h1>Покер</h1><p class="lead">Экран рядом живой: нажимайте на фишки, чтобы собрать ставку, и откройте правила. Игроки и суммы для примера.</p></header>
+  <section class="sec"><h2>Фишки</h2><p>Рисунок «Арлекин»: ромбы с костюма шута и сам шут во весь центр. Цену говорит цвет, а на экране игры она подписана под каждой фишкой.</p>
+    <div class="chips" id="big"></div>
+    <div class="sumup" id="sumup"></div>
+  </section>
+  <section class="sec"><h2>Колода</h2><p>52 карты и рубашка. Буквы русские, как в «Дураке»: В, Д, К, Т.</p>
+    <div class="suits" role="tablist" id="suits" aria-label="Масть"></div>
+    <div class="court" id="court"></div><div class="rest" id="rest"></div>
+  </section>
+</div>
+</div>
+<script>
+{{DECK}}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const SET={{SET}};
+let TOP,TILT;
+const NB="\u00a0";
+const mini=c=>PK.mini(c.slice(0,-1),c.slice(-1)),full=c=>PK.card(c.slice(0,-1),c.slice(-1));
+const fmt=n=>String(n).replace(/\B(?=(\d{3})+$)/g,NB);
+const coins=n=>{const a=n%10,b=n%100;return fmt(n)+NB+(a===1&&b!==11?"монета":a>1&&a<5&&(b<12||b>14)?"монеты":"монет")};
+const split=n=>[[100,Math.floor(n/100)],[10,Math.floor(n%100/10)],[1,n%10]];
+const stack=(v,n,d,s=0)=>{const m=Math.min(n,8);let h="";for(let k=0;k<m;k++)h+=`<img alt="" src="${TILT[v][(k*2+s)%3]}" style="--k:${k}">`;return `<span class="st" style="--d:${d}px;--n:${m}">${h}</span>`};
+const pile=(n,d)=>split(n).filter(x=>x[1]).map((x,i)=>stack(x[0],x[1],d,i)).join("");
+const P=[
+ {n:"Мира",l:"М",c:"#7a5a1e",x:50,y:-1.5,b:640,bet:20,bx:67,by:17},
+ {n:"Артём",l:"А",c:"#1f5f86",x:10.5,y:18,b:1180,bet:20,bx:23,by:39,d:1},
+ {n:"Соня",l:"С",c:"#8a2f3c",x:89.5,y:18,b:415,off:1},
+ {n:"Лёва",l:"Л",c:"#2f6b4c",x:10.5,y:55,b:905,bet:10,bx:24,by:78},
+ {n:"Дан",l:"Д",c:"#4a5670",x:89.5,y:55,b:260,off:1}];
+const HAND=["Qh","Ks"],BOARD=["10s","Qc","4d","10h"],HOT=["Qh","10s","Qc","10h"];
+const PURSE=732,CALL=20,POT=237;
+let bet=0,all=false;
+function scene(){
+$("felt").innerHTML=P.map(p=>`<div class="seat${p.off?" off":""}" style="left:${p.x}%;top:${p.y}%;--c:${p.c}">${p.off?"":`<div class="hole a">${PK.back()}</div><div class="hole b">${PK.back()}</div>`}<div class="ava">${p.l}${p.d?'<span class="dealer" title="Дилер">D</span>':""}</div><span class="nm"><b>${p.n}</b><i>${p.off?"пас":fmt(p.b)}</i></span></div>${p.bet?`<div class="bet" style="left:${p.bx}%;top:${p.by}%">${pile(p.bet,24)}<em>${p.bet}</em></div>`:""}`).join("")
+ +`<div class="board">${BOARD.map(c=>`<div class="${HOT.includes(c)?"hot":""}">${mini(c)}</div>`).join("")}<div class="slot"></div></div><div class="bet pot">${pile(POT,30)}<em>Банк ${POT}</em></div><div class="bet mine" id="mine"></div>`;
+$("hand").innerHTML=HAND.map(c=>`<div class="${HOT.includes(c)?"hot":""}">${full(c)}</div>`).join("");
+$("rack").innerHTML=[1,10,100].map(v=>`<button class="chip" data-c="${v}" aria-label="Добавить ${coins(v)}"><img alt="" src="${TOP[v]}"><span>${v}</span></button>`).join("")+`<div class="sum"><small id="lbl"></small><b id="amt"></b></div><button class="x" id="clr" aria-label="Убрать фишки"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+}
+function draw(){
+ $("purse").textContent="У вас "+coins(PURSE-bet);
+ $("mine").innerHTML=bet?pile(bet,24)+`<em>${fmt(bet)}</em>`:"";
+ $("lbl").textContent=bet?"Ваша ставка":"Фишками можно поднять";
+ $("amt").textContent=bet?fmt(bet):"";
+ $("clr").disabled=!bet;
+ $("main").textContent=bet===PURSE?"Поставить всё":bet>CALL?"Поднять до "+fmt(bet):bet&&bet<CALL?"Нужно ещё "+(CALL-bet):"Уравнять "+CALL;
+}
+function fly(btn,v){
+ if(matchMedia("(prefers-reduced-motion:reduce)").matches||!btn.animate)return;
+ const a=btn.getBoundingClientRect(),f=$("felt").getBoundingClientRect(),i=new Image();i.src=TOP[v];i.className="fly";i.style.left=a.left+"px";i.style.top=a.top+"px";document.body.append(i);
+ const dx=f.left+f.width*.5-a.left-30,dy=f.top+f.height*.86-a.top-30;
+ i.animate([{transform:"none"},{transform:`translate(${dx*.55}px,${dy*.8-26}px) scale(.75) rotate(140deg)`,offset:.6},{transform:`translate(${dx}px,${dy}px) scale(.4) rotate(220deg)`}],{duration:360,easing:"cubic-bezier(.3,.6,.4,1)"}).onfinish=()=>i.remove();
+}
+$("rack").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="clr"){bet=0;return draw()}const v=+b.dataset.c;if(bet+v>PURSE)return;bet+=v;fly(b,v);setTimeout(draw,240)});
+$("all").onclick=()=>{bet=PURSE;draw()};$("fold").onclick=()=>{bet=0;draw()};$("main").onclick=()=>{if(bet<CALL)bet=CALL;draw()};
+$("who").innerHTML=P.slice(0,4).map(p=>`<li><div class="ava" style="--c:${p.c}">${p.l}</div>${p.n}</li>`).join("")+'<li><div class="ava free">+</div>место</li>'.repeat(2);
+
+const CB=[["Роял-флеш","От десятки до туза одной масти","10s Js Qs Ks As",5],["Стрит-флеш","Пять карт подряд одной масти","5h 6h 7h 8h 9h",5],["Каре","Четыре карты одного достоинства","9s 9h 9d 9c Kd",4],["Фулл-хаус","Тройка и пара","Ks Kh Kd 7c 7d",5],["Флеш","Пять карт одной масти, порядок любой","2d 6d 9d Jd Ad",5],["Стрит","Пять карт подряд, масти любые","6c 7d 8s 9h 10c",5],["Тройка","Три карты одного достоинства","Js Jh Jd 8c 3h",3],["Две пары","Две карты и ещё две","Qh Qc 10s 10h Ks",4],["Пара","Две карты одного достоинства","As Ah 9c 6d 2s",2],["Старшая карта","Ничего не собралось, считается самая старшая","Ad Js 8c 5h 3d",1]];
+const cs=(l,n)=>`<div class="cs">${l.split(" ").map((c,i)=>c==="_"?'<div class="gap"></div>':`<div class="${n&&i>=n?"dim":""}">${c==="b"?PK.back():mini(c)}</div>`).join("")}</div>`;
+const rulesHtml=()=>({
+ combo:'<p>Собирайте лучшие пять карт из семи: две ваши и пять общих. Список идёт от сильной к слабой.</p>'+CB.map(c=>{const now=c[0]==="Две пары";return `<div class="cb${now?" now":""}">${now?"<em>Сейчас у вас</em>":""}<b>${c[0]}</b><p>${c[1]}</p>${cs(c[2],c[3])}</div>`}).join("")+'<p style="margin-top:14px">Если у двоих одно и то же, решают старшие карты. Равны и они: банк делится поровну.</p>',
+ deal:'<p>Банк забирает тот, у кого лучшая комбинация, или тот, кто остался один, когда все сказали «пас».</p>'+[["Блайнды","Двое слева от дилера ставят до раздачи: первый малый блайнд, второй большой. Дилера отмечает диск D, каждую раздачу он переходит дальше."],["Две карты","Каждый получает две закрытые карты. Свои видите только вы. Первый круг ставок.","b b"],["Флоп","На стол выходят три общие карты. Второй круг ставок.","10s Qc 4d"],["Тёрн","Четвёртая общая карта. Третий круг ставок.","10s Qc 4d _ 10h"],["Ривер","Пятая общая карта и последний круг ставок.","10s Qc 4d 10h _ 7c"],["Вскрытие","Оставшиеся открывают карты. Банк уходит лучшей комбинации."]].map((s,i)=>`<div class="step"><i>${i+1}</i><div><b>${s[0]}</b><p>${s[1]}</p>${s[2]?cs(s[2]):""}</div></div>`).join(""),
+ move:'<p>Круг ставок идёт, пока все не поставят поровну или не сбросят карты.</p>'+[["Пас","фолд","Сбросить карты. Поставленное остаётся в банке, вы ждёте следующую раздачу."],["Чек","","Пропустить ход бесплатно. Можно, если до вас никто не ставил."],["Уравнять","колл","Поставить столько же, сколько поставили до вас."],["Поднять","рейз","Поставить больше. Остальным придётся уравнять или сбросить."],["Ва-банк","олл-ин","Поставить всё. Дальше вы играете до вскрытия без новых ставок."]].map(m=>`<div class="mv"><b>${m[0]}</b> ${m[1]?`<span>${m[1]}</span>`:""}<p>${m[2]}</p></div>`).join("")+`<div class="mv"><b>Сколько стоят фишки</b><div class="vals">${[1,10,100].map(v=>`<div><img alt="" src="${TOP[v]}">${coins(v)}</div>`).join("")}</div></div>`});
+let R,view="table";
+const sel=(box,k,v)=>box.querySelectorAll("button").forEach(b=>b.setAttribute("aria-selected",b.dataset[k]===v));
+function rules(s){$("body").innerHTML=R[s];$("body").scrollTop=0;sel($("seg"),"s",s);$("sheet").classList.add("on");$("sheet").setAttribute("aria-hidden","false");sel($("tabs"),"v","rules")}
+function shut(){$("sheet").classList.remove("on");$("sheet").setAttribute("aria-hidden","true");sel($("tabs"),"v",view)}
+function show(v){view=v;$("room").hidden=v!=="room";$("table").style.display=v==="table"?"contents":"none";shut()}
+$("tabs").onclick=e=>{const v=e.target.dataset.v;if(v==="rules")rules("combo");else if(v)show(v)};
+$("seg").onclick=e=>e.target.dataset.s&&rules(e.target.dataset.s);
+$("app").addEventListener("click",e=>{const b=e.target.closest("[data-rules]");if(!b)return;rules(b.dataset.rules);const n=b.dataset.now&&$("body").querySelector(".now");if(n)$("body").scrollTop=n.offsetTop-$("body").offsetTop-140});
+$("close").onclick=shut;$("sit").onclick=()=>show("table");
+addEventListener("keydown",e=>e.key==="Escape"&&shut());
+
+const N={s:"Пики",h:"Червы",d:"Бубны",c:"Трефы"};
+$("suits").innerHTML=Object.keys(N).map(s=>`<button role="tab" data-u="${s}" aria-label="${N[s]}" style="--sc:${PK.isRed(s)?PK.C.red:PK.C.ink}"><svg viewBox="0 0 100 100"><path d="${PK.SUIT[s]}"/></svg></button>`).join("");
+function deck(s){sel($("suits"),"u",s);$("court").innerHTML=["A","K","Q","J"].map(r=>`<div>${PK.card(r,s)}</div>`).join("");$("rest").innerHTML=["10","9","8","7","6","5","4","3","2"].map(r=>`<div>${PK.card(r,s)}</div>`).join("")+`<div>${PK.back()}</div>`}
+$("suits").onclick=e=>{const b=e.target.closest("button");if(b)deck(b.dataset.u)};
+{
+ TOP=SET.top;TILT=SET.tilt;R=rulesHtml();
+ document.documentElement.style.setProperty("--hero",`url(${SET.hero})`);
+ $("big").innerHTML=[1,10,100].map(v=>`<div><img class="big" alt="Фишка ${coins(v)} с шутом" src="${TOP[v]}"><b>${coins(v)}</b></div>`).join("");
+ $("sumup").innerHTML=pile(237,74)+"<p>237 монет: две чёрные, три зелёные и семь красных</p>";
+ scene();draw();
+}
+deck("s");
+const h=location.hash.slice(1);if(h==="room")show("room");if(R[h])rules(h);
+}
+</script>
+</body>
+</html>

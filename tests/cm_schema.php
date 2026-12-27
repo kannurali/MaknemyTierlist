@@ -137,6 +137,13 @@ function cm_sqlite_tables(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_durak_chat (
         id INTEGER PRIMARY KEY AUTOINCREMENT, game_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
         name TEXT NOT NULL, body TEXT NOT NULL, at_ms INTEGER NOT NULL)");
+    // покер — docs/migrations/2026-12-28-cm-poker.sql
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cm_poker (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, host_id INTEGER NOT NULL,
+        msg_id INTEGER NOT NULL DEFAULT 0, phase TEXT NOT NULL DEFAULT 'lobby', hand_no INTEGER NOT NULL DEFAULT 0,
+        phase_at INTEGER NOT NULL, due_at INTEGER NOT NULL DEFAULT 0, buy INTEGER NOT NULL, players TEXT NOT NULL,
+        state TEXT NOT NULL, log TEXT NOT NULL, why TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS cm_couples (
         id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, a_id INTEGER NOT NULL, b_id INTEGER NOT NULL,
         since INTEGER NOT NULL, xp INTEGER NOT NULL DEFAULT 0, xp_day INTEGER NOT NULL DEFAULT 0,
