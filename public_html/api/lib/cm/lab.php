@@ -324,7 +324,7 @@ function cm_lab_checks(PDO $pdo, int $now, ?callable $rand = null): int {
                 $end->execute($key + [':s' => 'died', ':e' => $at, ':d' => 0]);
                 if ($end->rowCount() === 0) { continue; }
                 $pdo->prepare('UPDATE cm_lab SET muts = muts + :m, kills = kills + 1 WHERE user_id = :o')
-                    ->execute([':m' => cm_boost($pdo, $key[':o']), ':o' => $key[':o']]);
+                    ->execute([':m' => cm_boost_mut($pdo, $key[':o']), ':o' => $key[':o']]);
                 $pdo->prepare('UPDATE cm_lab SET deaths = deaths + 1 WHERE user_id = :u')->execute([':u' => $key[':u']]);
                 cm_lab_cure($pdo, $key[':u']);
             } elseif ((int)$r['checks'] + 1 >= CM_LAB_CHECKS) {
@@ -549,8 +549,24 @@ function cm_lab_seen(array $ctx, int $id): bool {
     return (int)$st->fetchColumn() >= (int)$ctx['now'] - CM_LAB_SEEN;
 }
 
+// «заразить» того, кто вышел из игры: сообщение убрать, автору — почему, одной
+// строкой на минуту и без упоминания вышедшего. Не удалилось (нет прав, старое)
+// — просто ответ на него.
+function cm_lab_drop(array $ctx, array $t): void {
+    $res = ($ctx['send'])('deleteMessage', ['chat_id' => (int)$ctx['chat']['chat_id'], 'message_id' => (int)($ctx['msg']['message_id'] ?? 0)]);
+    $err = cm_tg_error($res);
+    if ($err === '') {
+        // не ответом: сообщения уже нет, и в форуме ответ на него ушёл бы мимо темы
+        cm_say($ctx, (int)$ctx['chat']['chat_id'], cm_t('lab_dropped', ['name' => $t['tag'], 'who' => cm_who_from($ctx['msg']['from'])]), ['temp' => true]);
+        return;
+    }
+    if ($err === 'no_rights') { cm_rights_warn($ctx); }
+    cm_reply($ctx, cm_t('lab_no_off', ['name' => $t['tag']]));
+}
+
 // «заразить» ответом или @ником. Пробирка тратится, только когда заразить
-// можно; промах её тоже тратит.
+// можно; промах её тоже тратит. Вышедшего из игры проверяем первым: сообщение в
+// его адрес убирается и в карантин, и от того, кто сам не играет.
 function cm_cmd_lab_infect(array $ctx, array $cmd): void {
     if (!cm_need_lab($ctx)) { return; }
     $args = $cmd['args'];
@@ -560,6 +576,10 @@ function cm_cmd_lab_infect(array $ctx, array $cmd): void {
     $me = (int)$ctx['actor'];
     $now = (int)$ctx['now'];
     $id = (int)$t['id'];
+    if ($id !== $me && empty($t['chan']) && cm_lab_row($pdo, $id)['off_at'] > 0) {
+        cm_lab_drop($ctx, $t);
+        return;
+    }
     $quar = cm_lab_quar_until($ctx['chat'], $now);
     if ($quar > 0) {
         cm_reply($ctx, cm_t('lab_quar_no', ['left' => cm_wait_text($quar - $now)]));
@@ -734,7 +754,7 @@ function cm_lab_state(PDO $pdo, int $id, string $name, int $now): array {
     return ['ok' => true, 'now' => $now, 'me' => ['id' => $id, 'name' => $name],
         'off' => $row['off_at'] > 0, 'back' => $row['off_at'] > 0 ? $row['off_at'] + CM_LAB_BACK : null,
         'virus' => cm_lab_virus($id, $row['virus']), 'named' => $row['virus'] !== '',
-        'muts' => $row['muts'], 'coins' => $w['coins'], 'boost' => cm_boost($pdo, $id), 'farm' => ['ready' => $farmAt <= $now, 'at' => $farmAt],
+        'muts' => $row['muts'], 'coins' => $w['coins'], 'boost' => cm_boost_mut($pdo, $id), 'farm' => ['ready' => $farmAt <= $now, 'at' => $farmAt],
         'ups' => $ups, 'tubes' => $t,
         'carrier' => ['from' => CM_LAB_CARRIER, 'on' => $c >= CM_LAB_CARRIER, 'chance' => intdiv(cm_lab_p_spread($c, 1, 0), 100),
             'next' => $c >= cm_lab_max('contag') ? null : intdiv(cm_lab_p_spread($c + 1, 1, 0), 100)],
