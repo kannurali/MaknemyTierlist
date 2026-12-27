@@ -130,7 +130,7 @@ test('кого не заразить: себя, бота, канал, давно
     lb_run($pdo, $log, 9, '-лаборатория');
     assert_eq(cm_t('lab_quit'), cm_last_text($log));
     lb_run($pdo, $log, 7, 'заразить', lb_reply(9, 'Коля'), CM_NOW, $hit);
-    assert_eq('Коля не играет в лабораторию.', cm_last_text($log));
+    assert_eq('🚫 U7, Коля не играет в лабораторию — сообщение удалено.', cm_last_text($log));
     lb_run($pdo, $log, 9, 'заразить', lb_reply(8), CM_NOW, $hit);
     assert_eq(cm_t('lab_off_me'), cm_last_text($log), 'вышедший и сам не заражает');
     foreach ([9001, 9002, 9003] as $o) {
@@ -183,18 +183,28 @@ test('смерть: +1 мутация хозяину, тем же вирусом
     assert_eq(0, cm_lab_checks($pdo, $t, lb_rand(LB_DIE)), 'второй раз не умирают');
 });
 
-test('множитель: за смерть две мутации, а смертей в топе — одна', function () {
+test('множитель мутаций — свой, не монет; смертей в топе — одна', function () {
     $pdo = lb_pdo();
     $log = [];
-    $pdo->exec('INSERT INTO cm_coins (user_id, boost) VALUES (7, 2)');
+    $pdo->exec('INSERT INTO cm_coins (user_id, boost, boost_mut) VALUES (7, 1, 2), (9, 3, 1)');
     lb_run($pdo, $log, 7, 'заразить', lb_reply(8), CM_NOW, lb_rand(1));
     lb_run($pdo, $log, 9, 'заразить', lb_reply(10, 'Аня'), CM_NOW, lb_rand(1));
     assert_eq(2, cm_lab_checks($pdo, CM_NOW + 3600, lb_rand(LB_DIE)));
     assert_eq([2, 1], [cm_lab_row($pdo, 7)['muts'], cm_lab_row($pdo, 7)['kills']]);
     assert_eq([1, 1], [cm_lab_row($pdo, 9)['muts'], cm_lab_row($pdo, 9)['kills']], 'остальным — по одной');
     [$code, $s] = lb_api($pdo, 7, ['act' => 'farm'], CM_NOW + 3700, lb_rand(1000000));
-    assert_eq([200, 320, 320, 2], [$code, $s['got'], $s['coins'], $s['boost']]);
-    assert_eq(1, lb_api($pdo, 9, [], CM_NOW + 3700)[1]['boost']);
+    assert_eq([200, 160, 160, 2], [$code, $s['got'], $s['coins'], $s['boost']], 'монеты — без множителя мутаций');
+    $s = lb_api($pdo, 9, ['act' => 'farm'], CM_NOW + 3700, lb_rand(1000000))[1];
+    assert_eq([480, 1], [$s['got'], $s['boost']], 'и наоборот');
+});
+
+test('множитель мутаций: столбца ещё нет — общий с монетами', function () {
+    $pdo = lb_pdo();
+    $pdo->exec('DROP TABLE cm_coins');
+    $pdo->exec('CREATE TABLE cm_coins (user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL DEFAULT 0, farms INTEGER NOT NULL DEFAULT 0,
+        farm_at INTEGER NOT NULL DEFAULT 0, boost INTEGER NOT NULL DEFAULT 1)');
+    $pdo->exec('INSERT INTO cm_coins (user_id, boost) VALUES (7, 2)');
+    assert_eq([2, 1], [cm_boost_mut($pdo, 7), cm_boost_mut($pdo, 8)]);
 });
 
 test('проверка — по часовому шансу; прокачка помогает во время болезни', function () {
@@ -371,6 +381,67 @@ test('выход: болезни обрываются, вернуться — ч
     lb_run($pdo, $log, 8, '+лаба', [], CM_NOW + CM_LAB_BACK);
     assert_eq(cm_t('lab_join'), cm_last_text($log));
     assert_eq(0, cm_lab_row($pdo, 8)['off_at']);
+});
+
+test('«-лаб»: «заразить» в адрес вышедшего удаляется, вернулся — снова игра', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    $gone = function () use (&$log): array { return array_column(array_column(cm_calls($log, 'deleteMessage'), 1), 'message_id'); };
+    assert_eq(true, lb_run($pdo, $log, 8, '-лаб'));
+    assert_eq(cm_t('lab_quit'), cm_last_text($log));
+    assert_eq(CM_NOW, cm_lab_row($pdo, 8)['off_at']);
+    assert_eq([], $gone(), 'само «-лаб» остаётся');
+
+    assert_eq(true, lb_run($pdo, $log, 7, 'заразить', lb_reply(8) + ['message_id' => 901]));
+    assert_eq(true, lb_run($pdo, $log, 7, 'Заразить @petya', ['message_id' => 902]));
+    assert_eq(true, lb_run($pdo, $log, 8, '!заразить', lb_reply(7, 'Вася') + ['message_id' => 903]));
+    assert_eq([901, 902], $gone(), 'сам вышедший получает ответ, его сообщение на месте');
+    lb_run($pdo, $log, 9, '-лаб');
+    lb_run($pdo, $log, 9, 'заразить', lb_reply(8) + ['message_id' => 904]);
+    assert_eq([901, 902, 904], $gone(), 'и от того, кто сам не играет');
+    $note = cm_calls($log, 'sendMessage');
+    $ments = array_filter((array)(end($note)[1]['entities'] ?? []), function ($e) { return ($e['user']['id'] ?? 0) === 8; });
+    assert_eq([], $ments, 'вышедшего не упоминаем');
+    assert_eq(null, lb_ill($pdo, 8, 7));
+    assert_eq(false, cm_lab_row($pdo, 7)['has'], 'пробирка цела');
+
+    lb_run($pdo, $log, 8, '+лаб', [], CM_NOW + CM_LAB_BACK);
+    assert_eq(cm_t('lab_join'), cm_last_text($log));
+    lb_run($pdo, $log, 7, 'заразить', lb_reply(8) + ['message_id' => 905], CM_NOW + CM_LAB_BACK, lb_rand(1));
+    assert_eq('ill', lb_ill($pdo, 8, 7)['status']);
+    assert_eq([901, 902, 904], $gone());
+});
+
+test('«-лаб»: удаление и в карантин; нет права удалять — обычный ответ', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    lb_run($pdo, $log, 8, '-лаб');
+    $ctx = cm_ctx_for($pdo, $log, 7, 'заразить', lb_reply(8));
+    $ctx['chat']['settings']['quarantine'] = CM_NOW + 3600;
+    cm_cmd_lab_infect($ctx, cm_parse('заразить', CM_BOT));
+    assert_eq(1, count(cm_calls($log, 'deleteMessage')));
+    assert_eq(true, strpos(cm_last_text($log), 'сообщение удалено') !== false);
+
+    $log = [];
+    cm_cmd_lab_infect(cm_ctx_for($pdo, $log, 7, 'заразить @petya', ['is_topic_message' => true, 'message_thread_id' => 44]), cm_parse('заразить @petya', CM_BOT));
+    $p = cm_calls($log, 'sendMessage')[0][1];
+    assert_eq([44, false], [$p['message_thread_id'] ?? 0, isset($p['reply_parameters'])], 'в форуме — в ту же тему');
+
+    $log = [];
+    $no = ['deleteMessage' => ['ok' => false, 'error_code' => 400, 'description' => "Bad Request: message can't be deleted"]];
+    $ctx = cm_ctx_for($pdo, $log, 7, 'заразить', lb_reply(8), $no);
+    cm_cmd_lab_infect($ctx, cm_parse('заразить', CM_BOT));
+    assert_eq('Петя не играет в лабораторию.', cm_last_text($log));
+});
+
+test('«-лаб» и «+лаб» — ровно команда, «-лаб завтра» — речь', function () {
+    $pdo = lb_pdo();
+    $log = [];
+    foreach (['-лаб завтра', '+лаб по химии', '-лабуда'] as $text) {
+        $cmd = cm_parse($text, CM_BOT);
+        assert_eq(true, $cmd === null || lb_run($pdo, $log, 7, $text) === false, $text);
+    }
+    assert_eq([], cm_texts($log));
 });
 
 test('прокачка: мутации и монеты, без двойной покупки', function () {

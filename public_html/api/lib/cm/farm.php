@@ -49,19 +49,33 @@ function cm_coins_get(PDO $pdo, int $userId): array {
               : ['coins' => 0, 'farms' => 0, 'farm_at' => 0];
 }
 
-/**
- * Множитель человека: во столько раз больше монет с фермы и мутаций за смерть
- * от его вируса. Ставит владелец прямо в базе (cm_coins.boost), у остальных 1.
- * Столбца ещё нет (docs/migrations/2026-12-25-cm-boost.sql) — тоже 1.
- */
-function cm_boost(PDO $pdo, int $userId): int {
+// Множитель человека из столбца $col кошелька; null — столбца ещё нет.
+function cm_boost_col(PDO $pdo, int $userId, string $col): ?int {
     try {
-        $st = $pdo->prepare('SELECT boost FROM cm_coins WHERE user_id = :u');
+        $st = $pdo->prepare("SELECT $col FROM cm_coins WHERE user_id = :u");
         $st->execute([':u' => $userId]);
         return max(1, (int)$st->fetchColumn());
     } catch (PDOException $e) {
-        return 1;
+        return null;
     }
+}
+
+/**
+ * Во сколько раз больше монет человек собирает с фермы. Ставит владелец прямо
+ * в базе (cm_coins.boost), у остальных 1. Столбца ещё нет
+ * (docs/migrations/2026-12-25-cm-boost.sql) — тоже 1.
+ */
+function cm_boost(PDO $pdo, int $userId): int {
+    return cm_boost_col($pdo, $userId, 'boost') ?? 1;
+}
+
+/**
+ * Во сколько раз больше мутаций человек получает за смерть от своего вируса
+ * (cm_coins.boost_mut). Пока столбца нет (docs/migrations/
+ * 2026-12-27-cm-boost-mut.sql), множитель общий с фермой, как был раньше.
+ */
+function cm_boost_mut(PDO $pdo, int $userId): int {
+    return cm_boost_col($pdo, $userId, 'boost_mut') ?? cm_boost($pdo, $userId);
 }
 
 function cm_coins_text(int $n): string {
