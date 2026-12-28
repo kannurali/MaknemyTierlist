@@ -198,18 +198,22 @@ function cm_cmd_rank_drop(array $ctx, array $cmd): void {
     cm_rank_change($ctx, $t, 0);
 }
 
-function cm_cmd_rank_list(array $ctx, array $cmd): void {
-    $pdo = $ctx['pdo'];
+// Модераторы чата: [id => ранг], создатель первым, дальше по рангу. Этот
+// список показывает «модеры», и его же отмечает репорт (reports.php).
+function cm_mods(array $ctx): array {
     $owner = (int)$ctx['chat']['owner_id'];
-    $lines = [];
-    if ($owner > 0) { $lines[] = '5 · ' . cm_user_who($pdo, $owner, true); }
-    $st = $pdo->prepare('SELECT user_id, MAX(' . cm_rank_sql((int)$ctx['chat']['chat_id']) . ') AS r FROM cm_members
+    $mods = $owner > 0 ? [$owner => 5] : [];
+    $st = $ctx['pdo']->prepare('SELECT user_id, MAX(' . cm_rank_sql((int)$ctx['chat']['chat_id']) . ') AS r FROM cm_members
         WHERE chat_id IN (' . cm_in(cm_scope($ctx)) . ') AND lvl > 0 AND user_id <> :o
         GROUP BY user_id HAVING r > 0 ORDER BY r DESC, user_id');
     $st->execute([':o' => $owner]);
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $lines[] = min(4, (int)$r['r']) . ' · ' . cm_user_who($pdo, (int)$r['user_id'], true);
-    }
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $mods[(int)$r['user_id']] = min(4, (int)$r['r']); }
+    return $mods;
+}
+
+function cm_cmd_rank_list(array $ctx, array $cmd): void {
+    $lines = [];
+    foreach (cm_mods($ctx) as $id => $rank) { $lines[] = $rank . ' · ' . cm_user_who($ctx['pdo'], $id, true); }
     cm_reply($ctx, $lines ? cm_t('ranks_head') . "\n" . implode("\n", $lines) : cm_t('ranks_empty'), false);
 }
 

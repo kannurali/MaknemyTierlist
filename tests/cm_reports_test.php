@@ -8,7 +8,7 @@ require __DIR__ . '/cm_helpers.php';
 // Репорты: api/lib/cm/reports.php.
 
 function rp_reply(): array {
-    return ['reply_to_message' => ['message_id' => 70, 'from' => ['id' => 20, 'first_name' => 'Нарушитель']]];
+    return ['reply_to_message' => ['message_id' => 70, 'from' => ['id' => 20, 'first_name' => 'Нарушитель', 'username' => 'narush']]];
 }
 
 test('репорт: только ответом, карточка с кнопками в той же группе, не чаще раза в 5 минут', function () {
@@ -112,20 +112,28 @@ function rp_file(PDO $pdo, array &$log, int $from = 30, int $now = CM_NOW): arra
     throw new RuntimeException('карточки нет');
 }
 
-test('карточка отмечает создателя, админов Telegram и модераторов, без автора жалобы и ушедших', function () {
+test('карточка отмечает только список «модеры»: без админов Telegram, автора и нарушителя', function () {
     $pdo = cm_test_pdo();
     $log = [];
+    cm_seed_chat($pdo, -2000, true);
     cm_person($pdo, 40, 'moder', 'Модер');
-    cm_person($pdo, 41, 'gone', 'Ушёл');
+    cm_person($pdo, 41, 'senior', 'Старший');
+    cm_person($pdo, 42, 'trade', 'Трейдер');
     cm_lvl($pdo, 40, 1);
     cm_lvl($pdo, 41, 3);
-    cm_member_set($pdo, CM_CHAT, 41, ['left_at' => CM_NOW]);
+    cm_member_set($pdo, -2000, 42, ['lvl' => 2]);
     $card = rp_file($pdo, $log)[2];
     assert_eq(0, strpos($card['text'], '⚠️ Жалоба #1 в «Тестовый чат»'));
-    assert_eq("\n🔔 Owner, Admin, Модер", substr($card['text'], strpos($card['text'], "\n🔔")));
-    assert_eq([30, 20, CM_OWNER, CM_ADMIN, 40], rp_mentions($card));
-    $card = rp_file($pdo, $log, CM_ADMIN, CM_NOW + 5)[2];
-    assert_eq([CM_ADMIN, 20, CM_OWNER, 40], rp_mentions($card), 'сам себя админ не зовёт');
+    assert_eq("\n🔔 Owner, Старший, Трейдер, Модер", substr($card['text'], strpos($card['text'], "\n🔔")));
+    assert_eq([CM_OWNER, 41, 42, 40], rp_mentions($card), 'модер сети — тоже, хоть в этом чате и не писал');
+    $links = array_column(array_filter($card['entities'], function ($e) { return $e['type'] === 'text_link'; }), 'url');
+    assert_eq(true, in_array('https://t.me/narush', $links, true), 'нарушитель — тихой ссылкой, без уведомления');
+    cm_do(cm_ctx_for($pdo, $log, 99), 'модеры');
+    assert_eq(cm_t('ranks_head') . "\n5 · Owner\n3 · Старший\n2 · Трейдер\n1 · Модер", cm_last_text($log), 'тот же список');
+    $card = rp_file($pdo, $log, 40, CM_NOW + 5)[2];
+    assert_eq([CM_OWNER, 41, 42], rp_mentions($card), 'сам себя модератор не зовёт');
+    $card = rp_file($pdo, $log, CM_ADMIN, CM_NOW + 9)[2];
+    assert_eq([CM_OWNER, 41, 42, 40], rp_mentions($card));
 });
 
 test('«Удалить репорт»: ранг нужен; карточка и команда удалены, в списке пусто, повтор раньше паузы — нельзя', function () {
@@ -202,7 +210,7 @@ test('репорт в чате админов: пинг там же, «-репо
     cm_seed_chat($pdo, -3000, true);
     $pdo->exec('UPDATE cm_chats SET report_chat_id = -3000 WHERE chat_id = ' . CM_CHAT);
     [$cmdId, $cardId, $card] = rp_file($pdo, $log);
-    assert_eq([-3000, [30, 20, CM_OWNER, CM_ADMIN]], [$card['chat_id'], rp_mentions($card)]);
+    assert_eq([-3000, [CM_OWNER]], [$card['chat_id'], rp_mentions($card)]);
     cm_do(cm_ctx_for($pdo, $log, CM_OWNER), '-репорт 1');
     assert_eq([[CM_CHAT, $cmdId], [-3000, $cardId]], rp_deleted($log));
 });
@@ -228,11 +236,11 @@ function rp_team(PDO $pdo, int $n): array {
 test('админов много: в сообщении не больше 5 упоминаний (остальным Telegram не шлёт уведомление), отмечены все', function () {
     $pdo = cm_test_pdo();
     $log = [];
-    $team = rp_team($pdo, 10);
+    $team = array_values(array_diff(rp_team($pdo, 10), [CM_ADMIN]));
     [$cmdId, $cardId, $card] = rp_file($pdo, $log);
     $pings = rp_pings($log);
-    assert_eq([5, 5, 4], array_values(array_map('count', $pings)));
-    assert_eq(array_merge([30, 20], $team), array_merge(...array_values($pings)), 'каждый ровно один раз, в карточке — первые три');
+    assert_eq([5, 5, 1], array_values(array_map('count', $pings)));
+    assert_eq($team, array_merge(...array_values($pings)), 'каждый ровно один раз, в карточке — первые пять');
     assert_eq($cardId, array_keys($pings)[0]);
     foreach (array_slice(array_keys($pings), 1) as $mid) {
         $p = $log[$mid - 5001][1];
@@ -247,10 +255,10 @@ test('админов много: в сообщении не больше 5 уп�
     assert_eq($want, $gone, 'вместе с репортом уходят и сообщения с отметками');
 });
 
-test('карточка не ушла — отдельных отметок нет; трое админов — всё в карточке', function () {
+test('карточка не ушла — отдельных отметок нет; пятеро модераторов — всё в карточке', function () {
     $pdo = cm_test_pdo();
     $log = [];
-    rp_team($pdo, 1);
+    rp_team($pdo, 4);
     rp_file($pdo, $log);
     assert_eq([5], array_values(array_map('count', rp_pings($log))));
     $pdo = cm_test_pdo();
