@@ -1,8 +1,9 @@
 <?php
 // Репорты: «репорт причина» ответом на сообщение нарушителя. Карточка с
 // кнопками уходит в ту же группу или в привязанный чат админов и отмечает
-// админов группы (cm_call_ids) — им приходит уведомление; кто не уместился в
-// предел Telegram, отмечен следом, ответом на карточку. Нажимать кнопки
+// только тех, кто в списке «модеры» (cm_mods), — им приходит уведомление; кто
+// не уместился в предел Telegram, отмечен следом, ответом на карточку. Админы
+// Telegram без ранга бота, автор и нарушитель не отмечаются. Нажимать кнопки
 // может ранг из раздела «репорты» (по умолчанию 2) — в группе жалобы, а не в
 // чате, где висит карточка. Удалить репорт — кнопкой или «-репорт 12».
 // Здесь же «созвать админов» (раздел «созыв»).
@@ -32,10 +33,11 @@ function cm_report_button_remove(int $id): array {
     return [['text' => cm_t('report_btn_remove'), 'callback_data' => 'cm:r:' . $id . ':c']];
 }
 
-// $call — кого отметить последней строкой карточки.
+// $call — кого отметить последней строкой карточки. Автор и нарушитель —
+// тихими ссылками: уведомление о жалобе только модераторам.
 function cm_report_card(array $r, PDO $pdo, array $src, array $call = []): string {
-    return cm_t('report_card', ['id' => (int)$r['id'], 'chat' => $src['title'], 'from' => cm_user_who($pdo, (int)$r['reporter_id']),
-        'to' => cm_user_who($pdo, (int)$r['target_id']), 'reason' => (string)$r['reason'] !== '' ? $r['reason'] : '—',
+    return cm_t('report_card', ['id' => (int)$r['id'], 'chat' => $src['title'], 'from' => cm_user_who($pdo, (int)$r['reporter_id'], true),
+        'to' => cm_user_who($pdo, (int)$r['target_id'], true), 'reason' => (string)$r['reason'] !== '' ? $r['reason'] : '—',
         'link' => cm_msg_link($src, (int)$r['message_id'])])
         . ($call ? "\n" . cm_t('ping_who', ['who' => cm_ping_names($pdo, $call)]) : '');
 }
@@ -61,6 +63,11 @@ function cm_report_place(PDO $pdo, array $r): array {
     $st->execute([':t' => (int)$r['created_at'], ':h' => cm_text_hash('report-card:' . (int)$r['id'])]);
     $p = $st->fetch(PDO::FETCH_ASSOC);
     return $p ? [(int)$p['chat_id'], (int)$p['message_id'], -(int)$p['user_id']] : [0, 0, 0];
+}
+
+// Кому уведомление о жалобе: список «модеры» без её автора.
+function cm_report_ids(array $ctx): array {
+    return array_values(array_diff(array_keys(cm_mods($ctx)), [(int)$ctx['actor']]));
 }
 
 function cm_cmd_report(array $ctx, array $cmd): void {
@@ -95,7 +102,7 @@ function cm_cmd_report(array $ctx, array $cmd): void {
                    ':why' => $row['reason'], ':n' => $now]);
     $id = (int)$pdo->lastInsertId();
     $dest = (int)$chat['report_chat_id'] !== 0 ? (int)$chat['report_chat_id'] : (int)$chat['chat_id'];
-    $call = cm_ping_groups(cm_call_ids($ctx), 2);   // две отметки в карточке — автор и нарушитель
+    $call = cm_ping_groups(cm_report_ids($ctx), 0);
     $card = cm_say($ctx, $dest, cm_report_card(['id' => $id] + $row, $pdo, $chat, $call[0]), ['buttons' => cm_report_buttons($id)]);
     cm_report_place_save($pdo, $id, $dest, $card, (int)($ctx['msg']['message_id'] ?? 0), $now);
     foreach (cm_ping_rest($ctx, $dest, $card, $call) as $ping) { cm_msg_log($pdo, $dest, $ping, 0, 'report-ping:' . $id, $now); }
